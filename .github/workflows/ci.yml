@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run check:copy
+      - name: File budget (main)
+        if: github.event_name == 'push'
+        run: python3 scripts/file_budget.py
+      - name: File budget (PR)
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/file_budget.py --base origin/${{ github.base_ref }}
