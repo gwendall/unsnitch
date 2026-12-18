@@ -1,5 +1,6 @@
 import type {
   ActionExecutionResult,
+  AppProfile,
   CleanAction,
   Finding,
   ManualStep,
@@ -73,13 +74,14 @@ function formatAction(action: CleanAction, c: Colors): string {
 export function formatScanReport(report: ScanReport, color: boolean): string {
   const c = makeColors(color);
   const lines: string[] = [];
+  const scope = report.appFilter ? ` app=${report.appFilter}` : "";
   lines.push(c.bold("unsnitch scan (read-only)"));
-  lines.push(c.dim(`host=${report.platform} home=${report.homeDir}`));
+  lines.push(c.dim(`host=${report.platform} home=${report.homeDir}${scope}`));
   lines.push("");
 
   const actionable = report.findings.filter((f) => f.severity !== "info");
   if (report.findings.length === 0) {
-    lines.push(c.green("No ChatGPT Desktop / Skydive / Codex bridge artifacts found."));
+    lines.push(c.green("No audited AI bridge or config injection artifacts found."));
     return lines.join("\n");
   }
 
@@ -99,7 +101,7 @@ export function formatScanReport(report: ScanReport, color: boolean): string {
     lines.push(c.green("No active bridges or config injections detected."));
   }
 
-  lines.push(`Run ${c.bold("unsnitch checklist")} for macOS Privacy and chatgpt.com manual steps.`);
+  lines.push(`Run ${c.bold("unsnitch checklist")} for macOS Privacy and cloud account steps.`);
   return lines.join("\n");
 }
 
@@ -154,12 +156,44 @@ export function formatChecklist(steps: readonly ManualStep[], color: boolean): s
 
   if (cloudSteps.length > 0) {
     lines.push("");
-    lines.push(c.bold("2. OpenAI Account & Connectors"));
+    lines.push(c.bold("2. Cloud Account & Connectors"));
     for (const step of cloudSteps) {
       const link = step.url ? ` (${step.url})` : "";
       lines.push(`- ${c.bold(step.title)}: ${step.detail}${link}`);
     }
   }
 
+  return lines.join("\n");
+}
+
+export function formatAppList(apps: readonly AppProfile[], color: boolean): string {
+  const c = makeColors(color);
+  const lines: string[] = [c.bold("unsnitch app registry")];
+  lines.push("");
+
+  const audited = apps.filter((a) => a.status === "audited");
+  const queued = apps.filter((a) => a.status === "queued");
+
+  lines.push(c.bold(`Audited (${audited.length}):`));
+  for (const app of audited) {
+    lines.push(
+      `- ${c.green("[AUDITED]")} ${c.bold(app.slug)} (${app.vendor} - ${app.name})`,
+    );
+    lines.push(`  ${c.dim(app.tagline)}`);
+  }
+
+  if (queued.length > 0) {
+    lines.push("");
+    lines.push(c.bold(`Queued for field audit (${queued.length}):`));
+    for (const app of queued) {
+      lines.push(
+        `- ${c.yellow("[QUEUED]")} ${c.bold(app.slug)} (${app.vendor} - ${app.name})`,
+      );
+      lines.push(`  ${c.dim(app.tagline)}`);
+    }
+  }
+
+  lines.push("");
+  lines.push("Run `unsnitch scan --app <slug>` to audit a single app.");
   return lines.join("\n");
 }

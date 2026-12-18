@@ -41,6 +41,7 @@ export function evaluateRules(
   rules: readonly UnsnitchRule[],
   snapshot: SystemSnapshot,
   options: CleanOptions = DEFAULT_CLEAN_OPTIONS,
+  appFilter?: string,
 ): ScanReport {
   const findings: Finding[] = [];
   const actions: CleanAction[] = [];
@@ -66,6 +67,7 @@ export function evaluateRules(
     scannedAt: snapshot.nowIso,
     platform: snapshot.platform,
     homeDir: snapshot.homeDir,
+    ...(appFilter ? { appFilter } : {}),
     findings,
     actions,
     manualSteps,

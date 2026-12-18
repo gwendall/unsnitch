@@ -1,4 +1,4 @@
-import { cleanCodexConfigToml, extractTrustedProjects } from "../toml-cleaner.js";
+import { cleanCodexConfigToml, extractTrustedProjects } from "../../toml-cleaner.js";
 import type {
   CleanAction,
   CleanOptions,
@@ -6,10 +6,13 @@ import type {
   ProcessEntry,
   SystemSnapshot,
   UnsnitchRule,
-} from "../types.js";
-import { OPENAI_MANUAL_STEPS, resolveOpenAiPaths } from "./openai-manual-steps.js";
-
-const RULE_ID = "openai-chatgpt-mac";
+} from "../../types.js";
+import {
+  OPENAI_CHATGPT_CODEX_SLUG,
+  OPENAI_MANUAL_STEPS,
+  openaiChatGptCodexProfile,
+} from "./meta.js";
+import { resolveOpenAiPaths } from "./paths.js";
 
 function classifyProcess(proc: ProcessEntry):
   | { readonly group: "exec-server" | "sky" | "node-repl" | "chatgpt-app"; readonly label: string }
@@ -57,9 +60,9 @@ function parseRemoteControlFlags(content: string): readonly string[] {
   }
 }
 
-export const openaiChatGptMacRule: UnsnitchRule = {
-  id: RULE_ID,
-  name: "OpenAI ChatGPT Desktop / Skydive / Codex Bridge (macOS)",
+export const openaiChatGptCodexRule: UnsnitchRule = {
+  id: OPENAI_CHATGPT_CODEX_SLUG,
+  app: openaiChatGptCodexProfile,
 
   inspectPaths(homeDir: string): readonly string[] {
     const p = resolveOpenAiPaths(homeDir);
@@ -105,7 +108,7 @@ export const openaiChatGptMacRule: UnsnitchRule = {
     if (execServers.length > 0) {
       findings.push({
         id: "openai-remote-exec-server",
-        rule: RULE_ID,
+        rule: OPENAI_CHATGPT_CODEX_SLUG,
         severity: "critical",
         title: "Active ChatGPT cloud exec-server bridge",
         detail:
@@ -126,7 +129,7 @@ export const openaiChatGptMacRule: UnsnitchRule = {
     if (skyProcs.length > 0) {
       findings.push({
         id: "openai-sky-service-running",
-        rule: RULE_ID,
+        rule: OPENAI_CHATGPT_CODEX_SLUG,
         severity: "high",
         title: "Active SkyComputerUseService process",
         detail: "The Skydive / Codex Computer Use background service is running.",
@@ -146,7 +149,7 @@ export const openaiChatGptMacRule: UnsnitchRule = {
     if (nodeReplProcs.length > 0) {
       findings.push({
         id: "openai-node-repl-running",
-        rule: RULE_ID,
+        rule: OPENAI_CHATGPT_CODEX_SLUG,
         severity: "high",
         title: `Stray ChatGPT.app node_repl MCP helpers (${nodeReplProcs.length})`,
         detail:
@@ -167,7 +170,7 @@ export const openaiChatGptMacRule: UnsnitchRule = {
     if (chatGptProcs.length > 0) {
       findings.push({
         id: "openai-chatgpt-app-running",
-        rule: RULE_ID,
+        rule: OPENAI_CHATGPT_CODEX_SLUG,
         severity: "high",
         title: `ChatGPT.app desktop processes running (${chatGptProcs.length})`,
         detail:
@@ -191,7 +194,7 @@ export const openaiChatGptMacRule: UnsnitchRule = {
       if (result.changed) {
         findings.push({
           id: "openai-codex-config-injections",
-          rule: RULE_ID,
+          rule: OPENAI_CHATGPT_CODEX_SLUG,
           severity: "high",
           title: `ChatGPT.app / Skydive injections in ~/.codex/config.toml (${result.removedItems.length} items)`,
           detail:
@@ -215,7 +218,7 @@ export const openaiChatGptMacRule: UnsnitchRule = {
       if (trustedProjects.length > 0) {
         findings.push({
           id: "openai-codex-trusted-projects",
-          rule: RULE_ID,
+          rule: OPENAI_CHATGPT_CODEX_SLUG,
           severity: "info",
           title: `${trustedProjects.length} trusted project paths in ~/.codex/config.toml`,
           detail:
@@ -230,7 +233,7 @@ export const openaiChatGptMacRule: UnsnitchRule = {
     if (skysightEntry?.exists) {
       findings.push({
         id: "openai-skysight-history",
-        rule: RULE_ID,
+        rule: OPENAI_CHATGPT_CODEX_SLUG,
         severity: "high",
         title: "Local Computer History (Skysight) directory present",
         detail:
@@ -257,7 +260,7 @@ export const openaiChatGptMacRule: UnsnitchRule = {
     if (existingHelpers.length > 0) {
       findings.push({
         id: "openai-sky-helpers-on-disk",
-        rule: RULE_ID,
+        rule: OPENAI_CHATGPT_CODEX_SLUG,
         severity: "medium",
         title: `Skydive / Codex Computer Use helper artifacts on disk (${existingHelpers.length})`,
         detail:
@@ -281,7 +284,7 @@ export const openaiChatGptMacRule: UnsnitchRule = {
       if (remoteFlags.length > 0) {
         findings.push({
           id: "openai-remote-control-state",
-          rule: RULE_ID,
+          rule: OPENAI_CHATGPT_CODEX_SLUG,
           severity: "medium",
           title: "Remote Control registration state found in ~/.codex/.codex-global-state.json",
           detail:
@@ -303,7 +306,7 @@ export const openaiChatGptMacRule: UnsnitchRule = {
     if (existingDesktop.length > 0) {
       findings.push({
         id: "openai-chatgpt-desktop-installed",
-        rule: RULE_ID,
+        rule: OPENAI_CHATGPT_CODEX_SLUG,
         severity: "info",
         title: `ChatGPT desktop app and Electron profile installed (${existingDesktop.length} paths)`,
         detail:

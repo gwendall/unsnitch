@@ -1,4 +1,5 @@
 export type Severity = "critical" | "high" | "medium" | "info";
+export type AppStatus = "audited" | "queued";
 
 export interface ProcessEntry {
   readonly pid: number;
@@ -63,6 +64,38 @@ export interface ManualStep {
   readonly url?: string;
 }
 
+export interface AppExposureSurface {
+  readonly id: string;
+  readonly severity: Severity;
+  readonly title: string;
+  readonly summary: string;
+  readonly artifacts: readonly string[];
+  readonly cleanup: string;
+}
+
+export interface AppProfile {
+  readonly slug: string;
+  readonly name: string;
+  readonly vendor: string;
+  readonly category: string;
+  readonly status: AppStatus;
+  readonly platforms: readonly string[];
+  readonly verifiedDate?: string;
+  readonly tagline: string;
+  readonly summary: string;
+  readonly cliScanCommand: string;
+  readonly cliCleanCommand?: string;
+  readonly surfaces: readonly AppExposureSurface[];
+  readonly manualSteps: readonly ManualStep[];
+  readonly plannedChecks?: readonly string[];
+}
+
+export interface CatalogData {
+  readonly schemaVersion: 1;
+  readonly generatedFrom: string;
+  readonly apps: readonly AppProfile[];
+}
+
 export interface CleanOptions {
   readonly uninstallDesktop: boolean;
   readonly removeSkysight: boolean;
@@ -72,6 +105,7 @@ export interface ScanReport {
   readonly scannedAt: string;
   readonly platform: string;
   readonly homeDir: string;
+  readonly appFilter?: string;
   readonly findings: readonly Finding[];
   readonly actions: readonly CleanAction[];
   readonly manualSteps: readonly ManualStep[];
@@ -86,7 +120,7 @@ export interface ActionExecutionResult {
 
 export interface UnsnitchRule {
   readonly id: string;
-  readonly name: string;
+  readonly app: AppProfile;
   readonly inspectPaths: (homeDir: string) => readonly string[];
   readonly readContentPaths: (homeDir: string) => readonly string[];
   readonly evaluate: (

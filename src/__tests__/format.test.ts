@@ -63,5 +63,5 @@ test("formatters produce clean ASCII output without ANSI when color is false", (
 
   const checkText = formatChecklist(report.manualSteps, false);
   assert.match(checkText, /1\. macOS Privacy & Security/);
-  assert.match(checkText, /2\. OpenAI Account & Connectors/);
+  assert.match(checkText, /2\. Cloud Account & Connectors/);
 });

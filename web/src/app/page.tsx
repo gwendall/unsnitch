@@ -1,0 +1,145 @@
+import Link from "next/link";
+import { AppDirectory } from "@/components/app-directory";
+import { CommandCopy } from "@/components/command-copy";
+import { TerminalDemo } from "@/components/terminal-demo";
+import { APPS } from "@/data/catalog";
+
+const GUARANTEES: readonly { readonly title: string; readonly detail: string }[] = [
+  {
+    title: "Read-only by default",
+    detail:
+      "Running npx unsnitch only inspects processes, local configs, and helper paths. Nothing is modified until you pass clean --yes.",
+  },
+  {
+    title: "Surgical edits with chmod 600 backups",
+    detail:
+      "Before touching any config file, unsnitch writes a timestamped backup with 0600 permissions, follows symlinks intact, and keeps your personal hooks and trusted repos.",
+  },
+  {
+    title: "PID-only process cleanup",
+    detail:
+      "Stops only verified desktop bridge or helper PIDs. Never runs pattern-based kills and never touches standalone Homebrew Codex CLI sessions.",
+  },
+  {
+    title: "Zero runtime dependencies, zero network",
+    detail:
+      "Built on the Node.js standard library alone. Auditable in minutes and completely offline.",
+  },
+];
+
+export default function HomePage() {
+  const auditedCount = APPS.filter((a) => a.status === "audited").length;
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 sm:px-6">
+      <section className="border-b border-[#e5e5e5] py-16 sm:py-24">
+        <p className="font-mono text-sm text-[#525252]">
+          Open-source privacy audit for developer AI tools
+        </p>
+        <h1 className="mt-4 text-balance text-4xl font-semibold tracking-tight text-[#0a0a0a] sm:text-5xl">
+          See what your AI tools touch. Cut the bridges.
+        </h1>
+        <p className="mt-6 max-w-prose text-pretty text-base leading-relaxed text-[#525252]">
+          Modern AI desktop apps share config folders with your CLIs, open persistent cloud
+          exec-servers, inject hooks, and write local workflow logs without clear notice. unsnitch
+          audits your machine offline and cleans them surgically in one command.
+        </p>
+
+        <div className="mt-8 max-w-xl">
+          <CommandCopy command="npx unsnitch" />
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-[#525252]">
+          <span>Zero runtime dependencies</span>
+          <span>100% offline</span>
+          <span>MIT licensed</span>
+          <Link
+            href="/apps/openai-chatgpt-codex"
+            className="font-medium text-[#0a0a0a] underline underline-offset-4 transition-colors hover:text-[#525252]"
+          >
+            Read the ChatGPT Desktop / Skydive audit
+          </Link>
+        </div>
+      </section>
+
+      <section id="apps" className="border-b border-[#e5e5e5] py-16 sm:py-24">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-balance text-2xl font-semibold tracking-tight text-[#0a0a0a]">
+              Application registry
+            </h2>
+            <p className="mt-2 max-w-prose text-pretty text-base text-[#525252]">
+              Every module is compartmented by app and only ships automated rules after hands-on
+              verification on a real machine. Currently {auditedCount} audited,{" "}
+              {APPS.length - auditedCount} queued.
+            </p>
+          </div>
+          <a
+            href="https://github.com/gwendall/unsnitch/tree/main/src/apps"
+            target="_blank"
+            rel="noreferrer"
+            className="shrink-0 text-sm font-medium text-[#0a0a0a] underline underline-offset-4 transition-colors hover:text-[#525252]"
+          >
+            Add an app module on GitHub
+          </a>
+        </div>
+
+        <div className="mt-8">
+          <AppDirectory apps={APPS} />
+        </div>
+      </section>
+
+      <section id="cli" className="border-b border-[#e5e5e5] py-16 sm:py-24">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
+          <div className="lg:col-span-5">
+            <h2 className="text-balance text-2xl font-semibold tracking-tight text-[#0a0a0a]">
+              Built for paranoid developers
+            </h2>
+            <p className="mt-3 max-w-prose text-pretty text-base text-[#525252]">
+              A privacy tool should never ask for blind trust. Preview every action before anything
+              changes, then jump straight to the macOS and cloud settings a CLI cannot safely touch.
+            </p>
+
+            <dl className="mt-8 space-y-5">
+              {GUARANTEES.map((item) => (
+                <div key={item.title} className="border-t border-[#e5e5e5] pt-4">
+                  <dt className="text-sm font-semibold text-[#0a0a0a]">{item.title}</dt>
+                  <dd className="mt-1 text-sm leading-relaxed text-[#525252]">{item.detail}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div className="space-y-3 lg:col-span-7">
+            <TerminalDemo />
+            <CommandCopy command="npx unsnitch clean --dry-run" label="Preview cleanup" />
+            <CommandCopy command="npx unsnitch checklist --open" label="Open macOS Privacy panes" />
+          </div>
+        </div>
+      </section>
+
+      <section className="py-16 sm:py-24">
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="text-balance text-2xl font-semibold tracking-tight text-[#0a0a0a]">
+              One folder per app. Open to field audits.
+            </h2>
+            <p className="mt-3 max-w-prose text-pretty text-base text-[#525252]">
+              Caught an AI desktop app opening a remote tunnel, injecting MCP servers, or writing
+              unencrypted logs? Add a self-contained module under src/apps/&lt;slug&gt;/ with a
+              reproducible fixture test and both the CLI and this site update automatically.
+            </p>
+          </div>
+          <a
+            href="https://github.com/gwendall/unsnitch"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex shrink-0 items-center justify-center rounded-md bg-[#0a0a0a] px-4 py-2.5 text-sm font-medium text-[#ffffff] transition-colors hover:bg-[#262626]"
+          >
+            Contribute on GitHub
+          </a>
+        </div>
+      </section>
+    </div>
+  );
+}

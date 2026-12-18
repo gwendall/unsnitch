@@ -5,28 +5,31 @@ import { parseArgs } from "node:util";
 import { executeActionPlan } from "./adapters/executor.js";
 import { openManualStepLinks } from "./adapters/open-links.js";
 import { captureSystemSnapshot } from "./adapters/snapshot.js";
+import { ALL_APPS, getRulesForApp } from "./apps/index.js";
 import {
   formatActionPlan,
+  formatAppList,
   formatChecklist,
   formatExecutionResults,
   formatScanReport,
 } from "./format.js";
 import { collectRulePaths, evaluateRules } from "./planner.js";
-import { ALL_RULES } from "./rules/index.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
-const HELP_TEXT = `unsnitch ${VERSION} - Audit and clean AI desktop app cloud bridges and config injections (unsnitch.ai)
+const HELP_TEXT = `unsnitch ${VERSION} - Audit and clean AI desktop app bridges, config injections, and local memories (unsnitch.ai)
 
 Usage:
-  unsnitch [scan] [options]        Read-only audit of active bridges, config injections, and local memories
+  unsnitch [scan] [options]        Read-only audit across all audited apps (or one via --app)
   unsnitch clean [options]         Clean local bridges, injected config blocks, and helper bundles
-  unsnitch checklist [options]     Show manual macOS Privacy & OpenAI cloud steps
+  unsnitch checklist [options]     Show manual macOS Privacy & cloud account steps
+  unsnitch list [options]          List all audited and queued AI apps in the registry
 
 Options:
+  --app <slug>                     Scope scan, clean, or checklist to a single app slug
   --dry-run                        Preview cleanup actions without modifying files or stopping processes
   --yes, -y                        Apply cleanup actions without interactive confirmation
-  --uninstall-desktop              Also remove /Applications/ChatGPT.app and its Electron profile
+  --uninstall-desktop              Also remove desktop app bundles and Electron profiles
   --open-settings, --open          Open macOS Privacy & Security panes (macOS only)
   --fail-on-findings               Exit with code 2 when critical or high findings are detected (scan)
   --json                           Emit machine-readable JSON
@@ -65,6 +68,7 @@ async function main(): Promise<number> {
         open: { type: "boolean", default: false },
         "fail-on-findings": { type: "boolean", default: false },
         "no-color": { type: "boolean", default: false },
+        app: { type: "string" },
         home: { type: "string" },
       },
     });
@@ -85,28 +89,54 @@ async function main(): Promise<number> {
   }
 
   const command = positionals[0] ?? "scan";
-  if (command !== "scan" && command !== "clean" && command !== "checklist") {
+  if (
+    command !== "scan" &&
+    command !== "clean" &&
+    command !== "checklist" &&
+    command !== "list"
+  ) {
     console.error(`Unknown command: ${command}`);
     console.error("Run `unsnitch --help` for usage.");
     return 1;
   }
 
-  const homeDir = values.home ?? process.env["HOME"] ?? os.homedir();
   const useColor = !values["no-color"] && !values.json && Boolean(process.stdout.isTTY);
+
+  if (command === "list") {
+    if (values.json) {
+      console.log(JSON.stringify({ apps: ALL_APPS }, null, 2));
+    } else {
+      console.log(formatAppList(ALL_APPS, useColor));
+    }
+    return 0;
+  }
+
+  const resolved = getRulesForApp(values.app);
+  if (resolved.error) {
+    console.error(resolved.error);
+    return 1;
+  }
+
+  const homeDir = values.home ?? process.env["HOME"] ?? os.homedir();
   const psFixturePath = process.env["UNSNITCH_PS_FIXTURE"];
   const skipApplicationsPath = process.env["UNSNITCH_SKIP_APPLICATIONS"] === "1";
 
-  const paths = collectRulePaths(ALL_RULES, homeDir);
+  const paths = collectRulePaths(resolved.rules, homeDir);
   const snapshot = captureSystemSnapshot(paths.inspect, paths.readContent, {
     homeDir,
     ...(psFixturePath ? { psFixturePath } : {}),
     skipApplicationsPath,
   });
 
-  const report = evaluateRules(ALL_RULES, snapshot, {
-    uninstallDesktop: Boolean(values["uninstall-desktop"]),
-    removeSkysight: true,
-  });
+  const report = evaluateRules(
+    resolved.rules,
+    snapshot,
+    {
+      uninstallDesktop: Boolean(values["uninstall-desktop"]),
+      removeSkysight: true,
+    },
+    values.app,
+  );
 
   if (command === "checklist") {
     const shouldOpen = Boolean(values.open || values["open-settings"]);

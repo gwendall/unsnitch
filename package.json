@@ -1,6 +1,6 @@
 {
   "name": "unsnitch",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Audit and clean AI desktop app bridges, config injections, and local memories on macOS (ChatGPT Desktop, Skydive, Codex, Skysight).",
   "type": "module",
   "license": "MIT",
@@ -38,9 +38,11 @@
     "build": "tsc -p tsconfig.json && chmod +x dist/cli.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test --test-concurrency=4 dist/__tests__/*.test.js",
+    "sync:catalog": "npm run build && node scripts/sync-catalog.mjs",
+    "check:catalog": "npm run build && node scripts/sync-catalog.mjs --check",
     "check:budget": "python3 scripts/file_budget.py",
     "check:copy": "node scripts/check-copy.mjs",
-    "check": "npm run typecheck && npm run test && npm run check:budget && npm run check:copy"
+    "check": "npm run typecheck && npm run test && npm run check:catalog && npm run check:budget && npm run check:copy"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
