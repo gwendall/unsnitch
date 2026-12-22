@@ -99,6 +99,7 @@ export interface CatalogData {
 export interface CleanOptions {
   readonly uninstallDesktop: boolean;
   readonly removeSkysight: boolean;
+  readonly hardenConfig: boolean;
 }
 
 export interface ScanReport {

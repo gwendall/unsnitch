@@ -65,7 +65,7 @@ function formatAction(action: CleanAction, c: Colors): string {
     return `- Stop PID ${action.pid}: ${action.label}`;
   }
   if (action.kind === "rewrite-file") {
-    const details = action.removedSummary.map((item) => `    ${c.dim(`remove: ${item}`)}`).join("\n");
+    const details = action.removedSummary.map((item) => `    ${c.dim(item)}`).join("\n");
     return `- Rewrite ${action.path} (backup first, chmod 600): ${action.label}\n${details}`;
   }
   return `- Remove ${action.path}: ${action.label}`;

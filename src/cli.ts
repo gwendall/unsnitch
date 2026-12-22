@@ -15,7 +15,7 @@ import {
 } from "./format.js";
 import { collectRulePaths, evaluateRules } from "./planner.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 const HELP_TEXT = `unsnitch ${VERSION} - Audit and clean AI desktop app bridges, config injections, and local memories (unsnitch.ai)
 
@@ -30,6 +30,7 @@ Options:
   --dry-run                        Preview cleanup actions without modifying files or stopping processes
   --yes, -y                        Apply cleanup actions without interactive confirmation
   --uninstall-desktop              Also remove desktop app bundles and Electron profiles
+  --no-harden                      Skip adding explicit privacy opt-out blocks to config.toml
   --open-settings, --open          Open macOS Privacy & Security panes (macOS only)
   --fail-on-findings               Exit with code 2 when critical or high findings are detected (scan)
   --json                           Emit machine-readable JSON
@@ -64,6 +65,7 @@ async function main(): Promise<number> {
         "dry-run": { type: "boolean", default: false },
         yes: { type: "boolean", short: "y", default: false },
         "uninstall-desktop": { type: "boolean", default: false },
+        "no-harden": { type: "boolean", default: false },
         "open-settings": { type: "boolean", default: false },
         open: { type: "boolean", default: false },
         "fail-on-findings": { type: "boolean", default: false },
@@ -134,6 +136,7 @@ async function main(): Promise<number> {
     {
       uninstallDesktop: Boolean(values["uninstall-desktop"]),
       removeSkysight: true,
+      hardenConfig: !values["no-harden"],
     },
     values.app,
   );

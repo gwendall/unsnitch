@@ -150,7 +150,22 @@ test("blind E2E scenario: scan -> dry-run -> refuse non-TTY -> clean --yes -> re
     assert.equal(fs.statSync(path.join(codexDir, "config.toml")).mode & 0o777, 0o600);
     assert.doesNotMatch(cleanedToml, /SkyComputerUseClient|node_repl|openai-bundled|\[desktop\]/);
     assert.match(cleanedToml, /secret-repo/);
+    assert.match(cleanedToml, /\[analytics\]\nenabled = false/);
+    assert.match(cleanedToml, /\[feedback\]\nenabled = false/);
+    assert.match(cleanedToml, /computer_use = false/);
+    assert.match(cleanedToml, /external_agent_memory_import = false/);
+    assert.match(cleanedToml, /memories = false/);
     assert.match(cleanedToml, /# machine:codex-hooks end/);
+
+    // Remote control keys stripped from .codex-global-state.json with backup.
+    const cleanedState = JSON.parse(
+      fs.readFileSync(path.join(codexDir, ".codex-global-state.json"), "utf8"),
+    ) as Record<string, unknown>;
+    assert.equal(cleanedState["electron-local-remote-control-installation-id"], undefined);
+    const stateBackups = fs
+      .readdirSync(codexDir)
+      .filter((name) => name.startsWith(".codex-global-state.json.bak-"));
+    assert.equal(stateBackups.length, 1);
 
     // Symlink still works and points to cleaned file.
     const symlinkPath = path.join(homeDir, ".denshin", "accounts", "codex-test", "config.toml");

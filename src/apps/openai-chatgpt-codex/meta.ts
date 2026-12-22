@@ -68,11 +68,11 @@ export const openaiChatGptCodexProfile: AppProfile = {
   category: "Desktop AI & Coding Agent",
   status: "audited",
   platforms: ["macOS"],
-  verifiedDate: "2026-12-18",
+  verifiedDate: "2026-12-22",
   tagline:
-    "Shares ~/.codex with Codex CLI, launches a cloud exec-server bridge, and injects Computer Use hooks into CLI sessions.",
+    "Shares ~/.codex with Codex CLI, launches a cloud exec-server bridge, injects hooks, and enables Codex CLI computer_use, memory import, and analytics by default.",
   summary:
-    "Launching the unified macOS ChatGPT.app (for example to try Skydive) mounts your existing ~/.codex directory, registers your Mac with OpenAI Remote Control, spawns a remote exec-server connected to codex-cloud-environments.chatgpt.com, and rewrites ~/.codex/config.toml so even standalone CLI Codex sessions spawn ChatGPT.app helpers.",
+    "Launching the unified macOS ChatGPT.app (for example to try Skydive) mounts your existing ~/.codex directory, registers your Mac with OpenAI Remote Control, spawns a remote exec-server connected to codex-cloud-environments.chatgpt.com, and rewrites ~/.codex/config.toml. Independently, Codex CLI 0.179+ ships with computer_use, external_agent_memory_import, and analytics enabled by default, which can recreate ~/.codex/computer-use even after ChatGPT.app is closed.",
   cliScanCommand: "npx unsnitch scan --app openai-chatgpt-codex",
   cliCleanCommand: "npx unsnitch clean --app openai-chatgpt-codex --yes",
   surfaces: [
@@ -122,6 +122,18 @@ export const openaiChatGptCodexProfile: AppProfile = {
         "~/Library/Preferences/com.openai.sky.CUAService.plist",
       ],
       cleanup: "Stop SkyComputerUseService by PID and remove the helper bundle, cache, and plist.",
+    },
+    {
+      id: "codex-cli-privacy-defaults",
+      severity: "medium",
+      title: "Codex CLI telemetry, computer_use, and external memory import enabled by default",
+      summary:
+        "Even without ChatGPT.app, Codex CLI (0.179+) defaults to analytics enabled, feedback enabled, computer_use = true (which recreates ~/.codex/computer-use/Codex Computer Use.app), and external_agent_memory_import = true (importing memories from other local agents).",
+      artifacts: [
+        "~/.codex/config.toml: [analytics] enabled = false & [feedback] enabled = false",
+        "~/.codex/config.toml: [features] computer_use = false, external_agent_memory_import = false, memories = false",
+      ],
+      cleanup: "unsnitch clean writes these explicit opt-out blocks into ~/.codex/config.toml while preserving all personal hooks and projects.",
     },
     {
       id: "desktop-electron-profile",

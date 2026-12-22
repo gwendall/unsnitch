@@ -47,6 +47,7 @@ test("openaiChatGptMacRule flags remote exec-server and ignores standalone Homeb
   const out = openaiChatGptMacRule.evaluate(snapshot, {
     uninstallDesktop: false,
     removeSkysight: true,
+    hardenConfig: true,
   });
 
   const ids = out.findings.map((f) => f.id);
@@ -100,6 +101,7 @@ test("openaiChatGptMacRule plans skysight, helper, and opt-in desktop uninstall 
   const defaultOut = openaiChatGptMacRule.evaluate(snapshot, {
     uninstallDesktop: false,
     removeSkysight: true,
+    hardenConfig: true,
   });
   const defaultRemovals = defaultOut.actions
     .filter((a) => a.kind === "remove-path")
@@ -112,6 +114,7 @@ test("openaiChatGptMacRule plans skysight, helper, and opt-in desktop uninstall 
   const uninstallOut = openaiChatGptMacRule.evaluate(snapshot, {
     uninstallDesktop: true,
     removeSkysight: true,
+    hardenConfig: true,
   });
   const uninstallRemovals = uninstallOut.actions
     .filter((a) => a.kind === "remove-path")

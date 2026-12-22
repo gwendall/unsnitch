@@ -19,6 +19,7 @@ const SEVERITY_ORDER: Readonly<Record<Severity, number>> = {
 export const DEFAULT_CLEAN_OPTIONS: CleanOptions = {
   uninstallDesktop: false,
   removeSkysight: true,
+  hardenConfig: true,
 };
 
 export function collectRulePaths(

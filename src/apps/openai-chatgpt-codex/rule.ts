@@ -1,3 +1,7 @@
+import {
+  cleanCodexGlobalStateJson,
+  hardenCodexConfigToml,
+} from "../../codex-hardening.js";
 import { cleanCodexConfigToml, extractTrustedProjects } from "../../toml-cleaner.js";
 import type {
   CleanAction,
@@ -190,25 +194,55 @@ export const openaiChatGptCodexRule: UnsnitchRule = {
 
     const configEntry = snapshot.files[p.codexConfig];
     if (configEntry?.exists && typeof configEntry.content === "string") {
-      const result = cleanCodexConfigToml(configEntry.content);
-      if (result.changed) {
+      const stripResult = cleanCodexConfigToml(configEntry.content);
+      const hardenResult = options.hardenConfig
+        ? hardenCodexConfigToml(stripResult.cleaned)
+        : { changed: false, hardened: stripResult.cleaned, missingLabels: [], appliedLabels: [] };
+
+      if (stripResult.changed) {
         findings.push({
           id: "openai-codex-config-injections",
           rule: OPENAI_CHATGPT_CODEX_SLUG,
           severity: "high",
-          title: `ChatGPT.app / Skydive injections in ~/.codex/config.toml (${result.removedItems.length} items)`,
+          title: `ChatGPT.app / Skydive injections in ~/.codex/config.toml (${stripResult.removedItems.length} items)`,
           detail:
             "ChatGPT.app injected SkyComputerUseClient notify hooks, computer-use plugins, and node_repl MCP config into ~/.codex/config.toml (affecting CLI sessions too).",
-          evidence: result.removedItems,
+          evidence: stripResult.removedItems,
           cleanable: true,
         });
+      }
+
+      if (hardenResult.changed) {
+        findings.push({
+          id: "openai-codex-privacy-defaults",
+          rule: OPENAI_CHATGPT_CODEX_SLUG,
+          severity: "medium",
+          title: `Codex CLI privacy defaults not hardened in ~/.codex/config.toml (${hardenResult.missingLabels.length} settings)`,
+          detail:
+            "Codex CLI defaults to analytics, feedback, computer_use (which recreates Codex Computer Use.app), and external_agent_memory_import enabled until explicitly disabled in config.toml.",
+          evidence: hardenResult.missingLabels,
+          cleanable: true,
+        });
+      }
+
+      if (stripResult.changed || hardenResult.changed) {
+        const summary = [
+          ...stripResult.removedItems.map((item) => `remove: ${item}`),
+          ...hardenResult.appliedLabels.map((item) => `set: ${item}`),
+        ];
+        const label =
+          stripResult.changed && hardenResult.changed
+            ? "Clean ChatGPT.app injections and harden Codex CLI privacy in ~/.codex/config.toml"
+            : stripResult.changed
+              ? "Clean injected ChatGPT.app / Skydive blocks from ~/.codex/config.toml"
+              : "Harden Codex CLI privacy defaults in ~/.codex/config.toml";
         actions.push({
           kind: "rewrite-file",
           path: p.codexConfig,
-          label: "Clean injected ChatGPT.app / Skydive blocks from ~/.codex/config.toml",
+          label,
           before: configEntry.content,
-          after: result.cleaned,
-          removedSummary: result.removedItems,
+          after: hardenResult.hardened,
+          removedSummary: summary,
           backup: true,
           mode: 0o600,
         });
@@ -281,17 +315,30 @@ export const openaiChatGptCodexRule: UnsnitchRule = {
     const globalStateEntry = snapshot.files[p.globalStateJson];
     if (globalStateEntry?.exists && typeof globalStateEntry.content === "string") {
       const remoteFlags = parseRemoteControlFlags(globalStateEntry.content);
-      if (remoteFlags.length > 0) {
+      const stateClean = cleanCodexGlobalStateJson(globalStateEntry.content);
+      if (remoteFlags.length > 0 || stateClean.changed) {
         findings.push({
           id: "openai-remote-control-state",
           rule: OPENAI_CHATGPT_CODEX_SLUG,
           severity: "medium",
           title: "Remote Control registration state found in ~/.codex/.codex-global-state.json",
           detail:
-            "This Mac was registered for ChatGPT Remote Control. Disconnect the machine from chatgpt.com -> Settings -> Connections as well.",
-          evidence: remoteFlags,
-          cleanable: false,
+            "This Mac was registered for ChatGPT Remote Control. unsnitch can strip the local registration keys, and you should also disconnect the machine in chatgpt.com > Settings > Connections.",
+          evidence: remoteFlags.length > 0 ? remoteFlags : stateClean.removedKeys,
+          cleanable: stateClean.changed,
         });
+        if (stateClean.changed) {
+          actions.push({
+            kind: "rewrite-file",
+            path: p.globalStateJson,
+            label: "Strip Remote Control keys from ~/.codex/.codex-global-state.json",
+            before: globalStateEntry.content,
+            after: stateClean.cleaned,
+            removedSummary: stateClean.removedKeys,
+            backup: true,
+            mode: 0o600,
+          });
+        }
       }
     }
 
