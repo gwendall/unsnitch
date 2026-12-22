@@ -14,8 +14,13 @@ if [ "$NODE_MAJOR" -lt 20 ]; then
   exit 1
 fi
 
-TMP_FILE=$(mktemp "${TMPDIR:-/tmp}/unsnitch.XXXXXX.mjs")
-trap 'rm -f "$TMP_FILE"' EXIT INT TERM
+TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/unsnitch.XXXXXX")
+cleanup() {
+  rm -rf "$TMP_DIR"
+}
+trap cleanup EXIT INT TERM
 
-curl -fsSL "https://unsnitch.ai/unsnitch.mjs" -o "$TMP_FILE"
-exec node "$TMP_FILE" "$@"
+TMP_FILE="$TMP_DIR/unsnitch.mjs"
+BUNDLE_URL="${UNSNITCH_BUNDLE_URL:-https://unsnitch.ai/unsnitch.mjs}"
+curl -fsSL "$BUNDLE_URL" -o "$TMP_FILE"
+node "$TMP_FILE" "$@"
