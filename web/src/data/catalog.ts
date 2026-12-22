@@ -19,6 +19,20 @@ export interface AppExposureSurface {
   readonly cleanup: string;
 }
 
+export interface CaseStudyStep {
+  readonly stage: string;
+  readonly title: string;
+  readonly detail: string;
+}
+
+export interface AppCaseStudy {
+  readonly title: string;
+  readonly context: string;
+  readonly steps: readonly CaseStudyStep[];
+  readonly configDiffTitle: string;
+  readonly configDiffLines: readonly string[];
+}
+
 export interface AppProfile {
   readonly slug: string;
   readonly name: string;
@@ -33,6 +47,7 @@ export interface AppProfile {
   readonly cliCleanCommand?: string;
   readonly surfaces: readonly AppExposureSurface[];
   readonly manualSteps: readonly ManualStep[];
+  readonly caseStudy?: AppCaseStudy;
   readonly plannedChecks?: readonly string[];
 }
 

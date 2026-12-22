@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AppDirectory } from "@/components/app-directory";
 import { CommandCopy } from "@/components/command-copy";
+import { RunSwitcher } from "@/components/run-switcher";
 import { TerminalDemo } from "@/components/terminal-demo";
 import { APPS } from "@/data/catalog";
 
@@ -8,7 +9,7 @@ const GUARANTEES: readonly { readonly title: string; readonly detail: string }[]
   {
     title: "Read-only by default",
     detail:
-      "Running npx unsnitch only inspects processes, local configs, and helper paths. Nothing is modified until you pass clean --yes.",
+      "Running unsnitch only inspects processes, local configs, and helper paths. Nothing is modified until you pass clean --yes.",
   },
   {
     title: "Surgical edits with chmod 600 backups",
@@ -21,9 +22,9 @@ const GUARANTEES: readonly { readonly title: string; readonly detail: string }[]
       "Stops only verified desktop bridge or helper PIDs. Never runs pattern-based kills and never touches standalone Homebrew Codex CLI sessions.",
   },
   {
-    title: "Zero runtime dependencies, zero network",
+    title: "Zero dependencies, runs straight from a URL",
     detail:
-      "Built on the Node.js standard library alone. Auditable in minutes and completely offline.",
+      "Distributed as a single unminified ESM file on GitHub and unsnitch.ai. No npm registry needed, zero network calls when executed.",
   },
 ];
 
@@ -41,23 +42,23 @@ export default function HomePage() {
         </h1>
         <p className="mt-6 max-w-prose text-pretty text-base leading-relaxed text-[#525252]">
           Modern AI desktop apps share config folders with your CLIs, open persistent cloud
-          exec-servers, inject hooks, and write local workflow logs without clear notice. unsnitch
-          audits your machine offline and cleans them surgically in one command.
+          exec-servers, inject hooks, and ship default-on telemetry. unsnitch audits your machine
+          offline and cleans them surgically in one command - directly from a URL, no npm needed.
         </p>
 
-        <div className="mt-8 max-w-xl">
-          <CommandCopy command="npx unsnitch" />
+        <div className="mt-8">
+          <RunSwitcher />
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-[#525252]">
           <span>Zero runtime dependencies</span>
-          <span>100% offline</span>
+          <span>100% offline execution</span>
           <span>MIT licensed</span>
           <Link
-            href="/apps/openai-chatgpt-codex"
+            href="/apps/openai-chatgpt-codex#case-study"
             className="font-medium text-[#0a0a0a] underline underline-offset-4 transition-colors hover:text-[#525252]"
           >
-            Read the ChatGPT Desktop / Skydive audit
+            Read the real Before / After case study
           </Link>
         </div>
       </section>
@@ -96,8 +97,15 @@ export default function HomePage() {
               Built for paranoid developers
             </h2>
             <p className="mt-3 max-w-prose text-pretty text-base text-[#525252]">
-              A privacy tool should never ask for blind trust. Preview every action before anything
-              changes, then jump straight to the macOS and cloud settings a CLI cannot safely touch.
+              A privacy tool should never ask for blind trust. Inspect the single-file source at{" "}
+              <a
+                href="/unsnitch.mjs"
+                className="font-mono text-sm text-[#0a0a0a] underline underline-offset-4"
+              >
+                /unsnitch.mjs
+              </a>
+              , preview every action before anything changes, then jump straight to the macOS and
+              cloud settings a CLI cannot safely touch.
             </p>
 
             <dl className="mt-8 space-y-5">
@@ -112,8 +120,14 @@ export default function HomePage() {
 
           <div className="space-y-3 lg:col-span-7">
             <TerminalDemo />
-            <CommandCopy command="npx unsnitch clean --dry-run" label="Preview cleanup" />
-            <CommandCopy command="npx unsnitch checklist --open" label="Open macOS Privacy panes" />
+            <CommandCopy
+              command="npx -y github:gwendall/unsnitch clean --dry-run"
+              label="Preview cleanup and CLI hardening"
+            />
+            <CommandCopy
+              command="curl -fsSL https://unsnitch.ai/run.sh | sh -s -- checklist --open"
+              label="Open macOS Privacy panes (without npx)"
+            />
           </div>
         </div>
       </section>
@@ -127,7 +141,8 @@ export default function HomePage() {
             <p className="mt-3 max-w-prose text-pretty text-base text-[#525252]">
               Caught an AI desktop app opening a remote tunnel, injecting MCP servers, or writing
               unencrypted logs? Add a self-contained module under src/apps/&lt;slug&gt;/ with a
-              reproducible fixture test and both the CLI and this site update automatically.
+              reproducible fixture test and both the standalone bundle and this site update
+              automatically.
             </p>
           </div>
           <a

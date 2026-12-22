@@ -27,25 +27,28 @@
     "node": ">=20.0.0"
   },
   "bin": {
-    "unsnitch": "./dist/cli.js"
+    "unsnitch": "./bin/unsnitch.mjs"
   },
   "files": [
-    "dist",
+    "bin",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && chmod +x dist/cli.js",
+    "build:bundle": "node scripts/build-bundle.mjs",
+    "check:bundle": "node scripts/build-bundle.mjs --check",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test --test-concurrency=4 dist/__tests__/*.test.js",
     "sync:catalog": "npm run build && node scripts/sync-catalog.mjs",
     "check:catalog": "npm run build && node scripts/sync-catalog.mjs --check",
     "check:budget": "python3 scripts/file_budget.py",
     "check:copy": "node scripts/check-copy.mjs",
-    "check": "npm run typecheck && npm run test && npm run check:catalog && npm run check:budget && npm run check:copy"
+    "check": "npm run typecheck && npm run test && npm run check:bundle && npm run check:catalog && npm run check:budget && npm run check:copy"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.7.2"
   }
 }

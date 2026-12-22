@@ -8,7 +8,7 @@ export function TerminalDemo() {
       <pre className="code-scroll overflow-x-auto whitespace-pre-wrap break-words p-4 font-mono text-sm leading-6">
         <code>
           <span className="text-[#737373]">$ </span>
-          <span className="text-[#fafafa]">npx unsnitch scan</span>
+          <span className="text-[#fafafa]">npx -y github:gwendall/unsnitch scan</span>
           {"\n\n"}
           <span className="font-semibold text-[#fafafa]">unsnitch scan (read-only)</span>
           {"\n"}
@@ -38,15 +38,15 @@ export function TerminalDemo() {
           {"\n\n"}
           <span className="text-[#facc15]">[MEDIUM]</span>{" "}
           <span className="font-semibold text-[#fafafa]">
-            Skydive helper artifacts on disk (3)
+            Codex CLI privacy defaults not hardened (5 settings)
           </span>
           {"\n"}
           <span className="text-[#a3a3a3]">
-            {"  "}- ~/.codex/computer-use/Codex Computer Use.app
+            {"  "}- [features] computer_use = false, external_agent_memory_import = false
           </span>
           {"\n\n"}
           <span className="text-[#4ade80]">Next:</span>{" "}
-          <span className="text-[#fafafa]">npx unsnitch clean --dry-run</span>
+          <span className="text-[#fafafa]">npx -y github:gwendall/unsnitch clean --dry-run</span>
         </code>
       </pre>
     </div>

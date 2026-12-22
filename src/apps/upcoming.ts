@@ -16,7 +16,7 @@ export const QUEUED_APPS: readonly AppProfile[] = [
     tagline: "Queued for field audit: local transcripts, remote bridges, MCP configs, and telemetry toggles.",
     summary:
       "We are auditing ~/.claude, Claude Desktop / Cowork background helpers, telemetry env vars, remote control sessions, and local memory files. Contributions with reproducible evidence are welcome on GitHub.",
-    cliScanCommand: "npx unsnitch scan --app claude-code",
+    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app claude-code",
     surfaces: [],
     manualSteps: [],
     plannedChecks: [
@@ -35,7 +35,7 @@ export const QUEUED_APPS: readonly AppProfile[] = [
     tagline: "Queued for field audit: codebase indexing, background agents, privacy mode flags, and telemetry.",
     summary:
       "Planned audit of Cursor codebase indexing state, local caches, privacy mode enforcement, background agent bridges, and workspace-level exclusions (.cursorignore).",
-    cliScanCommand: "npx unsnitch scan --app cursor",
+    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app cursor",
     surfaces: [],
     manualSteps: [],
     plannedChecks: [
@@ -54,7 +54,7 @@ export const QUEUED_APPS: readonly AppProfile[] = [
     tagline: "Queued for field audit: local language server indexing, memories, and telemetry endpoints.",
     summary:
       "Planned audit of Windsurf local indexing caches, Cascade memory storage, background language server daemons, and zero-data-retention controls.",
-    cliScanCommand: "npx unsnitch scan --app windsurf",
+    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app windsurf",
     surfaces: [],
     manualSteps: [],
     plannedChecks: [
@@ -73,7 +73,7 @@ export const QUEUED_APPS: readonly AppProfile[] = [
     tagline: "Queued for field audit: clipboard history, screen context, and AI extension permissions.",
     summary:
       "Planned audit of Raycast AI context permissions (Accessibility, Screen Recording, Automation), local AI chat storage, and cloud sync settings.",
-    cliScanCommand: "npx unsnitch scan --app raycast-ai",
+    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app raycast-ai",
     surfaces: [],
     manualSteps: [],
     plannedChecks: [

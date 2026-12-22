@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SeverityBadge, StatusBadge } from "@/components/badges";
+import { CaseStudySection } from "@/components/case-study";
 import { CommandCopy } from "@/components/command-copy";
 import { APPS, getApp } from "@/data/catalog";
 
@@ -118,6 +119,8 @@ export default async function AppDossierPage({ params }: PageProps) {
               </ul>
             </div>
           </section>
+
+          {app.caseStudy ? <CaseStudySection study={app.caseStudy} /> : null}
 
           <section className="py-12 sm:py-16">
             <h2 className="text-balance text-2xl font-semibold tracking-tight text-[#0a0a0a]">

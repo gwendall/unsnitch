@@ -73,8 +73,8 @@ export const openaiChatGptCodexProfile: AppProfile = {
     "Shares ~/.codex with Codex CLI, launches a cloud exec-server bridge, injects hooks, and enables Codex CLI computer_use, memory import, and analytics by default.",
   summary:
     "Launching the unified macOS ChatGPT.app (for example to try Skydive) mounts your existing ~/.codex directory, registers your Mac with OpenAI Remote Control, spawns a remote exec-server connected to codex-cloud-environments.chatgpt.com, and rewrites ~/.codex/config.toml. Independently, Codex CLI 0.179+ ships with computer_use, external_agent_memory_import, and analytics enabled by default, which can recreate ~/.codex/computer-use even after ChatGPT.app is closed.",
-  cliScanCommand: "npx unsnitch scan --app openai-chatgpt-codex",
-  cliCleanCommand: "npx unsnitch clean --app openai-chatgpt-codex --yes",
+  cliScanCommand: "npx -y github:gwendall/unsnitch scan --app openai-chatgpt-codex",
+  cliCleanCommand: "npx -y github:gwendall/unsnitch clean --app openai-chatgpt-codex --yes",
   surfaces: [
     {
       id: "remote-exec-server",
@@ -150,4 +150,57 @@ export const openaiChatGptCodexProfile: AppProfile = {
     },
   ],
   manualSteps: OPENAI_MANUAL_STEPS,
+  caseStudy: {
+    title: "Field case study: from one desktop install to mobile codebase leaks",
+    context:
+      "Anonymized reproduction observed on macOS with standalone Codex CLI 0.179 and the unified ChatGPT desktop app (December 2026). All paths, repo names, and identifiers below are generic placeholders.",
+    steps: [
+      {
+        stage: "01. Symptom",
+        title: "Mobile ChatGPT cites private local code and terminal triggers AppleScript prompts",
+        detail:
+          "A developer already using standalone Homebrew Codex CLI installed ChatGPT.app to try Skydive. Later on the ChatGPT mobile app, the assistant referenced code from a local repo that had never been uploaded. Back on the Mac, standalone terminal Codex sessions started triggering macOS popups asking permission to control Codex Computer Use via AppleScript.",
+      },
+      {
+        stage: "02. Audit (unsnitch scan)",
+        title: "Shared ~/.codex, cloud exec-server bridge, and silent config.toml injections",
+        detail:
+          "No full-disk indexer or skysight Computer History files existed. Instead, ChatGPT.app shared ~/.codex, spawned a persistent codex exec-server bridged to codex-cloud-environments.chatgpt.com alongside repos already marked trusted, and injected SkyComputerUseClient notify hooks, computer-use plugins, and [mcp_servers.node_repl] into ~/.codex/config.toml (propagating to symlinked CLI profiles).",
+      },
+      {
+        stage: "03. Cleanup (unsnitch clean)",
+        title: "PID-only teardown, surgical config diff, and desktop removal",
+        detail:
+          "unsnitch stopped only the ChatGPT.app / Sky / node_repl PIDs (leaving Homebrew Codex CLI running), wrote a chmod 600 backup of config.toml, removed the injected blocks without touching personal hooks or trusted repos, and removed ChatGPT.app plus ~/.codex/computer-use.",
+      },
+      {
+        stage: "04. Day-4 rebound",
+        title: "Codex CLI recreated Codex Computer Use.app via default-on feature flags",
+        detail:
+          "Four days after uninstalling ChatGPT.app, re-running unsnitch scan caught ~/.codex/computer-use/Codex Computer Use.app back on disk. Running codex features list showed codex-cli 0.179.0 ships with computer_use = true, external_agent_memory_import = true, and analytics enabled by default. unsnitch now hardens ~/.codex/config.toml explicitly and strips stale Remote Control keys from .codex-global-state.json.",
+      },
+    ],
+    configDiffTitle: "~/.codex/config.toml (anonymized diff applied by unsnitch clean)",
+    configDiffLines: [
+      "  model = \"gpt-6.3-astra\"",
+      "- notify = [\"/Users/dev/.codex/computer-use/.../SkyComputerUseClient\", \"turn-ended\"]",
+      " ",
+      "  [projects.\"/Users/dev/code/acme-app\"]",
+      "  trust_level = \"trusted\"",
+      " ",
+      "- [plugins.\"computer-use@openai-bundled\"]",
+      "- enabled = true",
+      "- [mcp_servers.node_repl]",
+      "- command = \"/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node_repl\"",
+      " ",
+      "+ [analytics]",
+      "+ enabled = false",
+      "+ [feedback]",
+      "+ enabled = false",
+      "+ [features]",
+      "+ computer_use = false",
+      "+ external_agent_memory_import = false",
+      "+ memories = false",
+    ],
+  },
 };
