@@ -21,7 +21,7 @@ test("web/public/run.sh works across consecutive runs on macOS/Linux and cleans 
         },
       });
       assert.equal(res.status, 0, res.stderr);
-      assert.equal(res.stdout.trim(), "0.3.0");
+      assert.equal(res.stdout.trim(), "0.4.0");
     }
 
     // Must leave zero leftover unsnitch.* temp directories behind.

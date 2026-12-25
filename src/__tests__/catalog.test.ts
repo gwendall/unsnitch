@@ -18,14 +18,19 @@ test("app catalog exposes audited OpenAI rule and queued apps with unique slugs"
   assert.equal(openai?.status, "audited");
   assert.ok((openai?.surfaces.length ?? 0) >= 4);
 
+  const grok = getAppBySlug("grok-bot");
+  assert.equal(grok?.status, "audited");
+  assert.ok((grok?.surfaces.length ?? 0) >= 4);
+
   const claude = getAppBySlug("claude-code");
   assert.equal(claude?.status, "queued");
   assert.equal(claude?.surfaces.length, 0);
 });
 
 test("getRulesForApp filters audited rules and reports queued or unknown slugs cleanly", () => {
-  assert.equal(getRulesForApp().rules.length, 1);
+  assert.equal(getRulesForApp().rules.length, 2);
   assert.equal(getRulesForApp("openai-chatgpt-codex").rules.length, 1);
+  assert.equal(getRulesForApp("grok-bot").rules.length, 1);
 
   const queued = getRulesForApp("claude-code");
   assert.equal(queued.rules.length, 0);

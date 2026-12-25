@@ -34,7 +34,15 @@ function isSafeRemovalPath(targetPath, homeDir) {
     path.join(resolvedHome, "Library", "Preferences", "com.openai."),
     path.join(resolvedHome, "Library", "Application Support", "Codex"),
     path.join(resolvedHome, "Library", "Application Support", "com.openai.codex"),
-    "/Applications/ChatGPT.app"
+    "/Applications/ChatGPT.app",
+    path.join(resolvedHome, ".grokbot", "computer-use"),
+    path.join(resolvedHome, ".grokbot", "local-exec-"),
+    path.join(resolvedHome, ".grokbot", "attachment-staging"),
+    path.join(resolvedHome, "Library", "Preferences", "co.anysphere.grok-bot-computer-use.plist"),
+    path.join(resolvedHome, "Library", "Preferences", "com.anysphere.sand.plist"),
+    path.join(resolvedHome, "Library", "Caches", "com.anysphere.sand"),
+    path.join(resolvedHome, "Library", "Application Support", "Grok Bot"),
+    "/Applications/Grok Bot.app"
   ];
   return allowedPrefixes.some(
     (prefix) => resolved === prefix || resolved.startsWith(`${prefix}${path.sep}`) || resolved.startsWith(prefix)
@@ -222,6 +230,535 @@ function captureSystemSnapshot(inspectPaths, readContentPaths, opts = {}) {
     files
   };
 }
+
+// src/apps/grok-bot/hardening.ts
+var FALSE_BOOLEAN_KEYS = [
+  { key: "localEgressAllowed", label: "localEgressAllowed = false (block local egress)" },
+  { key: "egressTunnelEnabled", label: "egressTunnelEnabled = false (disable egress tunnels)" },
+  { key: "messagesEnabled", label: "messagesEnabled = false (disable Messages integration)" },
+  { key: "messagesReadEnabled", label: "messagesReadEnabled = false (block Messages read)" },
+  { key: "messagesSendEnabled", label: "messagesSendEnabled = false (block Messages send)" },
+  { key: "macMailSendEnabled", label: "macMailSendEnabled = false (block Apple Mail send)" },
+  { key: "webauthnProxyEnabled", label: "webauthnProxyEnabled = false (disable WebAuthn passkey proxy)" }
+];
+function hardenGrokBotSettingsJson(source) {
+  try {
+    const parsed = JSON.parse(source);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { changed: false, hardened: source, findings: [] };
+    }
+    const next = { ...parsed };
+    const findings = [];
+    for (const item of FALSE_BOOLEAN_KEYS) {
+      if (next[item.key] === true) {
+        next[item.key] = false;
+        findings.push(item.label);
+      }
+    }
+    if (Array.isArray(next["egressTunnelCommittedBoxUrls"]) && next["egressTunnelCommittedBoxUrls"].length > 0) {
+      findings.push(
+        `egressTunnelCommittedBoxUrls = [] (cleared ${next["egressTunnelCommittedBoxUrls"].length} cloud VM WebSocket endpoint(s))`
+      );
+      next["egressTunnelCommittedBoxUrls"] = [];
+    }
+    if (findings.length === 0) {
+      return { changed: false, hardened: source, findings: [] };
+    }
+    return {
+      changed: true,
+      hardened: `${JSON.stringify(next, null, 2)}
+`,
+      findings
+    };
+  } catch {
+    return { changed: false, hardened: source, findings: [] };
+  }
+}
+function disableGrokBotGateJson(source) {
+  try {
+    const parsed = JSON.parse(source);
+    if (parsed && typeof parsed === "object" && parsed["isOn"] === true) {
+      return {
+        isOn: true,
+        cleaned: `${JSON.stringify({ ...parsed, isOn: false })}
+`
+      };
+    }
+    return { isOn: false, cleaned: source };
+  } catch {
+    return { isOn: false, cleaned: source };
+  }
+}
+function parsePositivePidFromJson(source) {
+  try {
+    const parsed = JSON.parse(source);
+    const pid = parsed["pid"];
+    if (typeof pid === "number" && Number.isInteger(pid) && pid > 1) {
+      return pid;
+    }
+    return void 0;
+  } catch {
+    return void 0;
+  }
+}
+
+// src/apps/grok-bot/meta.ts
+var GROK_BOT_SLUG = "grok-bot";
+var GROK_BOT_MANUAL_STEPS = [
+  {
+    category: "macos",
+    title: "Revoke Screen Recording",
+    detail: "System Settings > Privacy & Security > Screen & System Audio Recording: disable Grok Bot and Grok Bot Computer Use.",
+    url: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+  },
+  {
+    category: "macos",
+    title: "Revoke Accessibility",
+    detail: "System Settings > Privacy & Security > Accessibility: remove Grok Bot and Grok Bot Computer Use.",
+    url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+  },
+  {
+    category: "macos",
+    title: "Revoke Automation (Notes, Mail, Messages, Calendar)",
+    detail: "System Settings > Privacy & Security > Automation: revoke Grok Bot and Grok Bot Computer Use access to Apple Notes, Mail, Messages, and Reminders.",
+    url: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
+  },
+  {
+    category: "macos",
+    title: "Revoke Full Disk Access and Files & Folders",
+    detail: "System Settings > Privacy & Security > Full Disk Access and Files & Folders: disable Grok Bot and Grok Bot Computer Use (especially if Messages/Mail connectors were enabled).",
+    url: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+  },
+  {
+    category: "cloud",
+    title: "Revoke connected macOS machine and cloud boxes",
+    detail: "Open grok.com (or your Grok Bot workspace settings) to remove this linked Mac, stop active cloud microVMs, and revoke any connected accounts.",
+    url: "https://grok.com"
+  },
+  {
+    category: "cloud",
+    title: "Disable data sharing and delete conversation history",
+    detail: "In xAI / Grok account data controls, opt out of model training on your data and delete conversations or uploaded attachments you do not want retained.",
+    url: "https://grok.com"
+  }
+];
+var grokBotProfile = {
+  slug: GROK_BOT_SLUG,
+  name: "Grok Bot Desktop",
+  vendor: "xAI",
+  category: "Desktop AI & Computer-Use Agent",
+  status: "audited",
+  platforms: ["macOS"],
+  verifiedDate: "2026-12-25",
+  tagline: "Runs a persistent cloud local-exec gateway daemon, CUGrokBotService Computer Use helper, macOS device tool gates, and WebSocket egress endpoints.",
+  summary: "Grok Bot.app (v1.3.0, bundle id com.anysphere.sand) keeps a background local-exec gateway daemon (sand-local-exec-daemon / user-computer-watch) continuously dialed into remote cloud VMs, launches CUGrokBotService even when local-computer-use-gate is off, enables mac-device-tools-gate, and stores permissive local egress, Messages read/send, and WebAuthn proxy flags in ~/.grokbot/settings.json.",
+  cliScanCommand: "npx -y github:gwendall/unsnitch scan --app grok-bot",
+  cliCleanCommand: "npx -y github:gwendall/unsnitch clean --app grok-bot --yes",
+  surfaces: [
+    {
+      id: "local-exec-gateway-daemon",
+      severity: "critical",
+      title: "Always-on cloud local-exec gateway daemon (sand-local-exec-daemon)",
+      summary: "While Grok Bot.app is open, its supervisor spawns a local-exec Node daemon (user-computer-watch) that continuously dials and maintains an outbound gateway session for remote local execution, automatically reconnecting every ~20 minutes with sealed gateway credentials.",
+      artifacts: [
+        "~/.grokbot/local-exec-daemon.json (active daemon PID & filesKeyId)",
+        "~/.grokbot/local-exec-supervisor.json (supervisor PID)",
+        "~/.grokbot/local-exec-daemon-connection.json & local-exec-daemon-credential.json",
+        "~/.grokbot/local-exec-daemon.log ([sand-local-exec-daemon] serving local exec over the gateway)"
+      ],
+      cleanup: "Stop the exact daemon and supervisor PIDs and remove the sealed gateway connection/credential files and logs."
+    },
+    {
+      id: "cu-grokbot-service",
+      severity: "high",
+      title: "Background CUGrokBotService helper running even with gate off",
+      summary: "Grok Bot installs Grok Bot Computer Use.app under ~/.grokbot/computer-use and keeps CUGrokBotService running in the background even when local-computer-use-gate.json is set to false. Its plist also tracks macOS Automation permissions (for example Apple Notes).",
+      artifacts: [
+        "~/.grokbot/computer-use/Grok Bot Computer Use.app/Contents/MacOS/CUGrokBotService",
+        "~/Library/Preferences/co.anysphere.grok-bot-computer-use.plist"
+      ],
+      cleanup: "Stop CUGrokBotService by PID and remove ~/.grokbot/computer-use plus its preferences plist."
+    },
+    {
+      id: "mac-device-gates-and-settings",
+      severity: "high",
+      title: "Permissive macOS device gates, local egress, Messages, and WebAuthn proxy flags",
+      summary: "~/.grokbot/mac-device-tools-gate.json ships enabled (isOn: true), and ~/.grokbot/settings.json retains localEgressAllowed: true, messagesReadEnabled: true, messagesSendEnabled: true, webauthnProxyEnabled: true, and committed cloud VM WebSocket tunnel URLs.",
+      artifacts: [
+        "~/.grokbot/mac-device-tools-gate.json (isOn: true)",
+        "~/.grokbot/settings.json (localEgressAllowed, messagesReadEnabled/SendEnabled, webauthnProxyEnabled, egressTunnelCommittedBoxUrls)"
+      ],
+      cleanup: "Back up settings and gate files (chmod 600), flip all exposure flags to false, and clear committed box tunnel URLs."
+    },
+    {
+      id: "desktop-app-and-electron-profile",
+      severity: "info",
+      title: "Grok Bot.app bundle (com.anysphere.sand) and Electron caches",
+      summary: "Re-opening /Applications/Grok Bot.app restarts sand-local-exec-daemon, CUGrokBotService, and Squirrel ShipIt auto-updater. Its Electron profile under ~/Library/Application Support/Grok Bot also stores sand-secrets.json, sand-statsig-bootstrap.json, and desktop-status.json.",
+      artifacts: [
+        "/Applications/Grok Bot.app",
+        "~/Library/Application Support/Grok Bot",
+        "~/Library/Caches/com.anysphere.sand & com.anysphere.sand.ShipIt",
+        "~/Library/Preferences/com.anysphere.sand.plist"
+      ],
+      cleanup: "Optional: pass --uninstall-desktop to remove Grok Bot.app, its Electron profile, and ShipIt caches."
+    }
+  ],
+  manualSteps: GROK_BOT_MANUAL_STEPS,
+  caseStudy: {
+    title: "Field audit: always-on local-exec gateway and CUGrokBotService on macOS",
+    context: "Observed directly on macOS with Grok Bot.app v1.3.0 (bundle id com.anysphere.sand, December 2026). All user identifiers and pod URLs below are anonymized placeholders.",
+    steps: [
+      {
+        stage: "01. Background gateway",
+        title: "sand-local-exec-daemon maintains a 24/7 reconnect loop over the cloud gateway",
+        detail: "Inspecting ~/.grokbot/local-exec-daemon.log showed user-computer-watch dialing out automatically on launch and reconnecting every ~1,195 seconds to serve local execution over the gateway, backed by sealed credentials in local-exec-daemon-connection.json and local-exec-daemon-credential.json."
+      },
+      {
+        stage: "02. Computer Use helper",
+        title: "CUGrokBotService runs even when local-computer-use-gate.json is false",
+        detail: "Even with local-computer-use-gate.json set to isOn: false, the helper binary ~/.grokbot/computer-use/Grok Bot Computer Use.app/Contents/MacOS/CUGrokBotService remained active in memory, and co.anysphere.grok-bot-computer-use.plist tracked macOS Notes automation state."
+      },
+      {
+        stage: "03. Permissive defaults",
+        title: "mac-device-tools-gate on, plus Messages, WebAuthn proxy, and VM tunnel URLs in settings.json",
+        detail: "mac-device-tools-gate.json was enabled (isOn: true), while settings.json kept localEgressAllowed, messagesReadEnabled, messagesSendEnabled, webauthnProxyEnabled set to true alongside committed wss://...cursorvm.com/ box tunnel URLs."
+      },
+      {
+        stage: "04. Cleanup (unsnitch clean)",
+        title: "PID-exact teardown, hardened JSON configs, and purged gateway credentials",
+        detail: "unsnitch stops the verified daemon, supervisor, CUGrokBotService, and Grok Bot.app PIDs, backs up and hardens settings.json and gate files (chmod 600), removes sealed gateway state and the Computer Use helper bundle, and optionally uninstalls Grok Bot.app with --uninstall-desktop."
+      }
+    ],
+    configDiffTitle: "~/.grokbot/settings.json (anonymized hardening diff applied by unsnitch clean)",
+    configDiffLines: [
+      "  {",
+      '-   "egressTunnelCommittedBoxUrls": [',
+      '-     "wss://example-pod-8790.us14.cursorvm.com/"',
+      "-   ],",
+      '+   "egressTunnelCommittedBoxUrls": [],',
+      '-   "localEgressAllowed": true,',
+      '+   "localEgressAllowed": false,',
+      '-   "messagesReadEnabled": true,',
+      '+   "messagesReadEnabled": false,',
+      '-   "messagesSendEnabled": true,',
+      '+   "messagesSendEnabled": false,',
+      '-   "webauthnProxyEnabled": true',
+      '+   "webauthnProxyEnabled": false',
+      "  }"
+    ]
+  }
+};
+
+// src/apps/grok-bot/paths.ts
+import path2 from "node:path";
+function resolveGrokBotPaths(homeDir) {
+  const grokBotDir = path2.join(homeDir, ".grokbot");
+  return {
+    grokBotDir,
+    settingsJson: path2.join(grokBotDir, "settings.json"),
+    localComputerUseGate: path2.join(grokBotDir, "local-computer-use-gate.json"),
+    localComputerUseOverlayGate: path2.join(grokBotDir, "local-computer-use-overlay-gate.json"),
+    macDeviceToolsGate: path2.join(grokBotDir, "mac-device-tools-gate.json"),
+    macMailToolsGate: path2.join(grokBotDir, "mac-mail-tools-gate.json"),
+    localExecDaemonJson: path2.join(grokBotDir, "local-exec-daemon.json"),
+    localExecSupervisorJson: path2.join(grokBotDir, "local-exec-supervisor.json"),
+    localExecConnectionJson: path2.join(grokBotDir, "local-exec-daemon-connection.json"),
+    localExecCredentialJson: path2.join(grokBotDir, "local-exec-daemon-credential.json"),
+    localExecBackendReturnJson: path2.join(grokBotDir, "local-exec-backend-return.json"),
+    localExecDaemonLog: path2.join(grokBotDir, "local-exec-daemon.log"),
+    attachmentStagingDir: path2.join(grokBotDir, "attachment-staging"),
+    computerUseDir: path2.join(grokBotDir, "computer-use"),
+    computerUsePlist: path2.join(
+      homeDir,
+      "Library",
+      "Preferences",
+      "co.anysphere.grok-bot-computer-use.plist"
+    ),
+    grokBotApp: "/Applications/Grok Bot.app",
+    appSupportDir: path2.join(homeDir, "Library", "Application Support", "Grok Bot"),
+    sandCacheDir: path2.join(homeDir, "Library", "Caches", "com.anysphere.sand"),
+    sandShipItCacheDir: path2.join(homeDir, "Library", "Caches", "com.anysphere.sand.ShipIt"),
+    sandPlist: path2.join(homeDir, "Library", "Preferences", "com.anysphere.sand.plist")
+  };
+}
+
+// src/apps/grok-bot/rule.ts
+function isGrokBotHelperProcess(proc) {
+  return proc.command.includes("/Applications/Grok Bot.app/") || proc.command.includes("Grok Bot Helper");
+}
+function classifyGrokBotProcess(proc, daemonPids) {
+  const cmd = proc.command;
+  if (daemonPids.has(proc.pid) && isGrokBotHelperProcess(proc)) {
+    return "gateway-daemon";
+  }
+  if (cmd.includes("CUGrokBotService") || cmd.includes("Grok Bot Computer Use.app")) {
+    return "cu-service";
+  }
+  if (cmd.includes("/Applications/Grok Bot.app/Contents/MacOS/Grok Bot") || cmd.includes("/Applications/Grok Bot.app/Contents/Frameworks/Squirrel.framework/Resources/ShipIt") || cmd.includes("com.anysphere.sand.ShipIt")) {
+    return "grokbot-app";
+  }
+  return void 0;
+}
+var grokBotRule = {
+  id: GROK_BOT_SLUG,
+  app: grokBotProfile,
+  inspectPaths(homeDir) {
+    const p = resolveGrokBotPaths(homeDir);
+    return [
+      p.settingsJson,
+      p.localComputerUseGate,
+      p.localComputerUseOverlayGate,
+      p.macDeviceToolsGate,
+      p.macMailToolsGate,
+      p.localExecDaemonJson,
+      p.localExecSupervisorJson,
+      p.localExecConnectionJson,
+      p.localExecCredentialJson,
+      p.localExecBackendReturnJson,
+      p.localExecDaemonLog,
+      p.attachmentStagingDir,
+      p.computerUseDir,
+      p.computerUsePlist,
+      p.grokBotApp,
+      p.appSupportDir,
+      p.sandCacheDir,
+      p.sandShipItCacheDir,
+      p.sandPlist
+    ];
+  },
+  readContentPaths(homeDir) {
+    const p = resolveGrokBotPaths(homeDir);
+    return [
+      p.settingsJson,
+      p.localComputerUseGate,
+      p.localComputerUseOverlayGate,
+      p.macDeviceToolsGate,
+      p.macMailToolsGate,
+      p.localExecDaemonJson,
+      p.localExecSupervisorJson
+    ];
+  },
+  evaluate(snapshot, options) {
+    const p = resolveGrokBotPaths(snapshot.homeDir);
+    const findings = [];
+    const actions = [];
+    const daemonPids = /* @__PURE__ */ new Set();
+    const daemonEntry = snapshot.files[p.localExecDaemonJson];
+    if (daemonEntry?.exists && typeof daemonEntry.content === "string") {
+      const pid = parsePositivePidFromJson(daemonEntry.content);
+      if (pid !== void 0) daemonPids.add(pid);
+    }
+    const supervisorEntry = snapshot.files[p.localExecSupervisorJson];
+    if (supervisorEntry?.exists && typeof supervisorEntry.content === "string") {
+      const pid = parsePositivePidFromJson(supervisorEntry.content);
+      if (pid !== void 0) daemonPids.add(pid);
+    }
+    const gatewayProcs = [];
+    const cuProcs = [];
+    const appProcs = [];
+    for (const proc of snapshot.processes) {
+      const kind = classifyGrokBotProcess(proc, daemonPids);
+      if (kind === "gateway-daemon") gatewayProcs.push(proc);
+      else if (kind === "cu-service") cuProcs.push(proc);
+      else if (kind === "grokbot-app") appProcs.push(proc);
+    }
+    if (gatewayProcs.length > 0) {
+      findings.push({
+        id: "grokbot-local-exec-gateway-running",
+        rule: GROK_BOT_SLUG,
+        severity: "critical",
+        title: `Active Grok Bot cloud local-exec gateway daemon (${gatewayProcs.length})`,
+        detail: "sand-local-exec-daemon / user-computer-watch is actively serving local execution over the remote gateway.",
+        evidence: gatewayProcs.map((proc) => `pid ${proc.pid}: ${proc.command}`),
+        cleanable: true
+      });
+      for (const proc of gatewayProcs) {
+        actions.push({
+          kind: "stop-process",
+          pid: proc.pid,
+          label: "Stop Grok Bot local-exec gateway daemon",
+          command: proc.command
+        });
+      }
+    }
+    if (cuProcs.length > 0) {
+      findings.push({
+        id: "grokbot-cu-service-running",
+        rule: GROK_BOT_SLUG,
+        severity: "high",
+        title: "Active CUGrokBotService (Grok Bot Computer Use) process",
+        detail: "Grok Bot Computer Use background service is running (even when local-computer-use-gate.json is off).",
+        evidence: cuProcs.map((proc) => `pid ${proc.pid}: ${proc.command}`),
+        cleanable: true
+      });
+      for (const proc of cuProcs) {
+        actions.push({
+          kind: "stop-process",
+          pid: proc.pid,
+          label: "Stop CUGrokBotService",
+          command: proc.command
+        });
+      }
+    }
+    if (appProcs.length > 0) {
+      findings.push({
+        id: "grokbot-app-running",
+        rule: GROK_BOT_SLUG,
+        severity: "high",
+        title: `Grok Bot.app desktop processes running (${appProcs.length})`,
+        detail: "While Grok Bot.app runs, it supervises and restarts sand-local-exec-daemon and CUGrokBotService.",
+        evidence: appProcs.map((proc) => `pid ${proc.pid}: ${proc.command}`),
+        cleanable: true
+      });
+      for (const proc of appProcs) {
+        actions.push({
+          kind: "stop-process",
+          pid: proc.pid,
+          label: "Stop Grok Bot.app process",
+          command: proc.command
+        });
+      }
+    }
+    const settingsEntry = snapshot.files[p.settingsJson];
+    if (settingsEntry?.exists && typeof settingsEntry.content === "string") {
+      const res = hardenGrokBotSettingsJson(settingsEntry.content);
+      if (res.changed) {
+        findings.push({
+          id: "grokbot-permissive-settings",
+          rule: GROK_BOT_SLUG,
+          severity: "high",
+          title: `Permissive local settings in ~/.grokbot/settings.json (${res.findings.length} items)`,
+          detail: "Local egress, Messages read/send, WebAuthn passkey proxy, or committed cloud VM tunnel URLs are enabled in ~/.grokbot/settings.json.",
+          evidence: res.findings,
+          cleanable: true
+        });
+        if (options.hardenConfig) {
+          actions.push({
+            kind: "rewrite-file",
+            path: p.settingsJson,
+            label: "Harden ~/.grokbot/settings.json privacy settings",
+            before: settingsEntry.content,
+            after: res.hardened,
+            removedSummary: res.findings.map((item) => `set: ${item}`),
+            backup: true,
+            mode: 384
+          });
+        }
+      }
+    }
+    const gateDefs = [
+      { path: p.macDeviceToolsGate, name: "mac-device-tools-gate.json" },
+      { path: p.macMailToolsGate, name: "mac-mail-tools-gate.json" },
+      { path: p.localComputerUseGate, name: "local-computer-use-gate.json" },
+      { path: p.localComputerUseOverlayGate, name: "local-computer-use-overlay-gate.json" }
+    ];
+    const activeGates = [];
+    for (const gate of gateDefs) {
+      const entry = snapshot.files[gate.path];
+      if (!entry?.exists || typeof entry.content !== "string") continue;
+      const checked = disableGrokBotGateJson(entry.content);
+      if (checked.isOn) {
+        activeGates.push({
+          path: gate.path,
+          name: gate.name,
+          before: entry.content,
+          after: checked.cleaned
+        });
+      }
+    }
+    if (activeGates.length > 0) {
+      findings.push({
+        id: "grokbot-active-tool-gates",
+        rule: GROK_BOT_SLUG,
+        severity: "high",
+        title: `Grok Bot macOS tool gates enabled (${activeGates.length})`,
+        detail: "Local tool gate files in ~/.grokbot/ are enabled, exposing native macOS device tools or computer use.",
+        evidence: activeGates.map((g) => `${g.name} (isOn: true)`),
+        cleanable: true
+      });
+      if (options.hardenConfig) {
+        for (const gate of activeGates) {
+          actions.push({
+            kind: "rewrite-file",
+            path: gate.path,
+            label: `Disable ~/.grokbot/${gate.name}`,
+            before: gate.before,
+            after: gate.after,
+            removedSummary: [`set: ${gate.name} isOn = false`],
+            backup: true,
+            mode: 384
+          });
+        }
+      }
+    }
+    const localArtifacts = [
+      { path: p.computerUseDir, label: "Remove ~/.grokbot/computer-use (Grok Bot Computer Use.app)" },
+      { path: p.computerUsePlist, label: "Remove co.anysphere.grok-bot-computer-use.plist" },
+      { path: p.localExecConnectionJson, label: "Remove ~/.grokbot/local-exec-daemon-connection.json" },
+      { path: p.localExecCredentialJson, label: "Remove ~/.grokbot/local-exec-daemon-credential.json" },
+      { path: p.localExecDaemonJson, label: "Remove ~/.grokbot/local-exec-daemon.json" },
+      { path: p.localExecSupervisorJson, label: "Remove ~/.grokbot/local-exec-supervisor.json" },
+      { path: p.localExecBackendReturnJson, label: "Remove ~/.grokbot/local-exec-backend-return.json" },
+      { path: p.localExecDaemonLog, label: "Remove ~/.grokbot/local-exec-daemon.log" }
+    ];
+    const existingArtifacts = localArtifacts.filter((item) => snapshot.files[item.path]?.exists);
+    if (existingArtifacts.length > 0) {
+      findings.push({
+        id: "grokbot-gateway-and-helper-artifacts",
+        rule: GROK_BOT_SLUG,
+        severity: "medium",
+        title: `Grok Bot gateway credentials, logs, and Computer Use helper on disk (${existingArtifacts.length})`,
+        detail: "Sealed gateway connection tokens, daemon logs, and the local Computer Use helper bundle remain under ~/.grokbot/.",
+        evidence: existingArtifacts.map((item) => item.path),
+        cleanable: true
+      });
+      for (const item of existingArtifacts) {
+        actions.push({
+          kind: "remove-path",
+          path: item.path,
+          label: item.label,
+          recursive: true
+        });
+      }
+    }
+    const desktopArtifacts = [
+      { path: p.grokBotApp, label: "Uninstall /Applications/Grok Bot.app" },
+      { path: p.appSupportDir, label: "Remove ~/Library/Application Support/Grok Bot" },
+      { path: p.sandCacheDir, label: "Remove ~/Library/Caches/com.anysphere.sand" },
+      { path: p.sandShipItCacheDir, label: "Remove ~/Library/Caches/com.anysphere.sand.ShipIt" },
+      { path: p.sandPlist, label: "Remove ~/Library/Preferences/com.anysphere.sand.plist" }
+    ];
+    const existingDesktop = desktopArtifacts.filter((item) => snapshot.files[item.path]?.exists);
+    if (existingDesktop.length > 0) {
+      findings.push({
+        id: "grokbot-desktop-installed",
+        rule: GROK_BOT_SLUG,
+        severity: "info",
+        title: `Grok Bot.app and Electron profile installed (${existingDesktop.length} paths)`,
+        detail: "Pass --uninstall-desktop to remove Grok Bot.app (com.anysphere.sand), its Electron profile, and ShipIt caches.",
+        evidence: existingDesktop.map((item) => item.path),
+        cleanable: true,
+        requiresDesktopUninstall: true
+      });
+      if (options.uninstallDesktop) {
+        for (const item of existingDesktop) {
+          actions.push({
+            kind: "remove-path",
+            path: item.path,
+            label: item.label,
+            recursive: true
+          });
+        }
+      }
+    }
+    return {
+      findings,
+      actions,
+      manualSteps: GROK_BOT_MANUAL_STEPS
+    };
+  }
+};
 
 // src/codex-hardening.ts
 var CODEX_PRIVACY_SETTINGS = [
@@ -695,20 +1232,20 @@ var openaiChatGptCodexProfile = {
 };
 
 // src/apps/openai-chatgpt-codex/paths.ts
-import path2 from "node:path";
+import path3 from "node:path";
 function resolveOpenAiPaths(homeDir) {
   return {
-    codexConfig: path2.join(homeDir, ".codex", "config.toml"),
-    globalStateJson: path2.join(homeDir, ".codex", ".codex-global-state.json"),
-    computerUseDir: path2.join(homeDir, ".codex", "computer-use"),
-    skysightDir: path2.join(homeDir, ".codex", "memories", "extensions", "skysight"),
-    skyCacheDir: path2.join(homeDir, "Library", "Caches", "com.openai.sky.CUAService"),
-    skyPlist: path2.join(homeDir, "Library", "Preferences", "com.openai.sky.CUAService.plist"),
+    codexConfig: path3.join(homeDir, ".codex", "config.toml"),
+    globalStateJson: path3.join(homeDir, ".codex", ".codex-global-state.json"),
+    computerUseDir: path3.join(homeDir, ".codex", "computer-use"),
+    skysightDir: path3.join(homeDir, ".codex", "memories", "extensions", "skysight"),
+    skyCacheDir: path3.join(homeDir, "Library", "Caches", "com.openai.sky.CUAService"),
+    skyPlist: path3.join(homeDir, "Library", "Preferences", "com.openai.sky.CUAService.plist"),
     chatGptApp: "/Applications/ChatGPT.app",
-    codexAppSupportDir: path2.join(homeDir, "Library", "Application Support", "Codex"),
-    openaiCodexAppSupportDir: path2.join(homeDir, "Library", "Application Support", "com.openai.codex"),
-    openaiCodexCacheDir: path2.join(homeDir, "Library", "Caches", "com.openai.codex"),
-    openaiCodexPlist: path2.join(homeDir, "Library", "Preferences", "com.openai.codex.plist")
+    codexAppSupportDir: path3.join(homeDir, "Library", "Application Support", "Codex"),
+    openaiCodexAppSupportDir: path3.join(homeDir, "Library", "Application Support", "com.openai.codex"),
+    openaiCodexCacheDir: path3.join(homeDir, "Library", "Caches", "com.openai.codex"),
+    openaiCodexPlist: path3.join(homeDir, "Library", "Preferences", "com.openai.codex.plist")
   };
 }
 
@@ -1108,7 +1645,10 @@ var QUEUED_APPS = [
 ];
 
 // src/apps/index.ts
-var AUDITED_RULES = [openaiChatGptCodexRule];
+var AUDITED_RULES = [
+  openaiChatGptCodexRule,
+  grokBotRule
+];
 var ALL_APPS = [
   ...AUDITED_RULES.map((rule) => rule.app),
   ...QUEUED_APPS
@@ -1341,7 +1881,7 @@ function evaluateRules(rules, snapshot, options = DEFAULT_CLEAN_OPTIONS, appFilt
 }
 
 // src/cli.ts
-var VERSION = "0.3.0";
+var VERSION = "0.4.0";
 var HELP_TEXT = `unsnitch ${VERSION} - Audit and clean AI desktop app bridges, config injections, and local memories (unsnitch.ai)
 
 Usage:

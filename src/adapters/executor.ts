@@ -29,6 +29,14 @@ function isSafeRemovalPath(targetPath: string, homeDir: string): boolean {
     path.join(resolvedHome, "Library", "Application Support", "Codex"),
     path.join(resolvedHome, "Library", "Application Support", "com.openai.codex"),
     "/Applications/ChatGPT.app",
+    path.join(resolvedHome, ".grokbot", "computer-use"),
+    path.join(resolvedHome, ".grokbot", "local-exec-"),
+    path.join(resolvedHome, ".grokbot", "attachment-staging"),
+    path.join(resolvedHome, "Library", "Preferences", "co.anysphere.grok-bot-computer-use.plist"),
+    path.join(resolvedHome, "Library", "Preferences", "com.anysphere.sand.plist"),
+    path.join(resolvedHome, "Library", "Caches", "com.anysphere.sand"),
+    path.join(resolvedHome, "Library", "Application Support", "Grok Bot"),
+    "/Applications/Grok Bot.app",
   ];
   return allowedPrefixes.some(
     (prefix) => resolved === prefix || resolved.startsWith(`${prefix}${path.sep}`) || resolved.startsWith(prefix),

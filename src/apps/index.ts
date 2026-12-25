@@ -1,8 +1,12 @@
 import type { AppProfile, CatalogData, UnsnitchRule } from "../types.js";
+import { grokBotRule } from "./grok-bot/rule.js";
 import { openaiChatGptCodexRule } from "./openai-chatgpt-codex/rule.js";
 import { QUEUED_APPS } from "./upcoming.js";
 
-export const AUDITED_RULES: readonly UnsnitchRule[] = [openaiChatGptCodexRule];
+export const AUDITED_RULES: readonly UnsnitchRule[] = [
+  openaiChatGptCodexRule,
+  grokBotRule,
+];
 
 export const ALL_APPS: readonly AppProfile[] = [
   ...AUDITED_RULES.map((rule) => rule.app),
