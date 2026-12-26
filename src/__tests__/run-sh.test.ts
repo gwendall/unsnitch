@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-test("web/public/run.sh works across consecutive runs on macOS/Linux and cleans temp dirs", () => {
+test("web/public/run.sh verifies SHA-256 across consecutive runs and cleans temp dirs", () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "unsnitch-runsh-test-"));
   const runSh = path.resolve("web/public/run.sh");
   const bundleUrl = `file://${path.resolve("bin/unsnitch.mjs")}`;
@@ -21,10 +21,25 @@ test("web/public/run.sh works across consecutive runs on macOS/Linux and cleans 
         },
       });
       assert.equal(res.status, 0, res.stderr);
-      assert.equal(res.stdout.trim(), "0.4.0");
+      assert.equal(res.stdout.trim(), "0.5.0");
     }
 
-    // Must leave zero leftover unsnitch.* temp directories behind.
+    // Tampered sha256 must fail loudly and still clean up temp dir.
+    const badSha = path.join(tmpRoot, "bad.sha256");
+    fs.writeFileSync(badSha, "0000000000000000000000000000000000000000000000000000000000000000  unsnitch.mjs\n");
+    const failRes = spawnSync("sh", [runSh, "--version"], {
+      encoding: "utf8",
+      env: {
+        PATH: process.env["PATH"] ?? "",
+        TMPDIR: tmpRoot,
+        UNSNITCH_BUNDLE_URL: bundleUrl,
+        UNSNITCH_SHA_URL: `file://${badSha}`,
+      },
+    });
+    assert.equal(failRes.status, 1);
+    assert.match(failRes.stderr, /SHA-256 verification failed/);
+    fs.rmSync(badSha);
+
     const leftover = fs.readdirSync(tmpRoot);
     assert.deepEqual(leftover, []);
   } finally {

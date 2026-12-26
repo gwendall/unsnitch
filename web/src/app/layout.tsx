@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     type: "website",
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "unsnitch - Audit and clean AI desktop bridges",
     description:
       "Open-source, offline CLI and public registry documenting what AI desktop apps touch on your machine.",

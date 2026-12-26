@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
@@ -6,6 +7,8 @@ import { build } from "esbuild";
 const checkOnly = process.argv.includes("--check");
 const binTarget = path.resolve("bin/unsnitch.mjs");
 const webTarget = path.resolve("web/public/unsnitch.mjs");
+const binShaTarget = path.resolve("bin/unsnitch.mjs.sha256");
+const webShaTarget = path.resolve("web/public/unsnitch.mjs.sha256");
 
 const result = await build({
   entryPoints: [path.resolve("src/cli.ts")],
@@ -27,18 +30,26 @@ if (!file) {
   process.exit(1);
 }
 
-// Keep a single shebang at line 1 (esbuild preserves source shebang above banner).
 const raw = file.text.replace(/^#!\/usr\/bin\/env node\n/, "");
 const content = `#!/usr/bin/env node\n${raw}`;
+const sha256 = crypto.createHash("sha256").update(content, "utf8").digest("hex");
+const shaLine = `${sha256}  unsnitch.mjs\n`;
 
 if (checkOnly) {
   const currentBin = fs.existsSync(binTarget) ? fs.readFileSync(binTarget, "utf8") : "";
   const currentWeb = fs.existsSync(webTarget) ? fs.readFileSync(webTarget, "utf8") : "";
-  if (currentBin !== content || currentWeb !== content) {
-    console.error("Standalone bundle is out of sync with src/. Run `npm run build:bundle`.");
+  const currentBinSha = fs.existsSync(binShaTarget) ? fs.readFileSync(binShaTarget, "utf8") : "";
+  const currentWebSha = fs.existsSync(webShaTarget) ? fs.readFileSync(webShaTarget, "utf8") : "";
+  if (
+    currentBin !== content ||
+    currentWeb !== content ||
+    currentBinSha !== shaLine ||
+    currentWebSha !== shaLine
+  ) {
+    console.error("Standalone bundle or sha256 is out of sync with src/. Run `npm run build:bundle`.");
     process.exit(1);
   }
-  console.log("bundle sync ok");
+  console.log(`bundle sync ok (sha256:${sha256.slice(0, 12)})`);
   process.exit(0);
 }
 
@@ -48,4 +59,10 @@ for (const target of [binTarget, webTarget]) {
   fs.chmodSync(target, 0o755);
 }
 
-console.log(`wrote bin/unsnitch.mjs and web/public/unsnitch.mjs (${Buffer.byteLength(content, "utf8")} bytes)`);
+for (const shaTarget of [binShaTarget, webShaTarget]) {
+  fs.writeFileSync(shaTarget, shaLine, "utf8");
+}
+
+console.log(
+  `wrote bin/unsnitch.mjs and web/public/unsnitch.mjs (${Buffer.byteLength(content, "utf8")} bytes, sha256:${sha256.slice(0, 12)})`,
+);

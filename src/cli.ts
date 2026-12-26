@@ -15,7 +15,7 @@ import {
 } from "./format.js";
 import { collectRulePaths, evaluateRules } from "./planner.js";
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 
 const HELP_TEXT = `unsnitch ${VERSION} - Audit and clean AI desktop app bridges, config injections, and local memories (unsnitch.ai)
 

@@ -7,25 +7,6 @@ import type { AppProfile } from "../types.js";
  */
 export const QUEUED_APPS: readonly AppProfile[] = [
   {
-    slug: "claude-code",
-    name: "Claude Code & Claude Desktop",
-    vendor: "Anthropic",
-    category: "Desktop AI & Coding Agent",
-    status: "queued",
-    platforms: ["macOS", "Linux"],
-    tagline: "Queued for field audit: local transcripts, remote bridges, MCP configs, and telemetry toggles.",
-    summary:
-      "We are auditing ~/.claude, Claude Desktop / Cowork background helpers, telemetry env vars, remote control sessions, and local memory files. Contributions with reproducible evidence are welcome on GitHub.",
-    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app claude-code",
-    surfaces: [],
-    manualSteps: [],
-    plannedChecks: [
-      "Audit ~/.claude/projects transcripts, auto-memory files, and settings.json telemetry switches",
-      "Inspect Claude Desktop MCP server launches, background LaunchAgents, and Cowork helpers",
-      "Document exact opt-out flags for remote control and training/feedback telemetry",
-    ],
-  },
-  {
     slug: "cursor",
     name: "Cursor",
     vendor: "Anysphere",

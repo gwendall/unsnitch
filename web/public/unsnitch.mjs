@@ -42,7 +42,25 @@ function isSafeRemovalPath(targetPath, homeDir) {
     path.join(resolvedHome, "Library", "Preferences", "com.anysphere.sand.plist"),
     path.join(resolvedHome, "Library", "Caches", "com.anysphere.sand"),
     path.join(resolvedHome, "Library", "Application Support", "Grok Bot"),
-    "/Applications/Grok Bot.app"
+    "/Applications/Grok Bot.app",
+    path.join(resolvedHome, ".claude", "telemetry"),
+    path.join(resolvedHome, ".claude", "feedback"),
+    path.join(resolvedHome, ".claude", "chrome"),
+    path.join(resolvedHome, ".claude", "daemon"),
+    path.join(resolvedHome, ".claude", "daemon.log"),
+    path.join(resolvedHome, ".claude", "daemon-auth-"),
+    path.join(
+      resolvedHome,
+      "Library",
+      "Application Support",
+      "Google",
+      "Chrome",
+      "NativeMessagingHosts",
+      "com.anthropic.claude_code_browser_extension.json"
+    ),
+    path.join(resolvedHome, "Library", "Application Support", "Claude"),
+    path.join(resolvedHome, "Library", "Logs", "Claude"),
+    "/Applications/Claude.app"
   ];
   return allowedPrefixes.some(
     (prefix) => resolved === prefix || resolved.startsWith(`${prefix}${path.sep}`) || resolved.startsWith(prefix)
@@ -230,6 +248,500 @@ function captureSystemSnapshot(inspectPaths, readContentPaths, opts = {}) {
     files
   };
 }
+
+// src/apps/claude-code/hardening.ts
+var CLAUDE_PRIVACY_ENV_VARS = [
+  {
+    key: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+    value: "1",
+    label: 'env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1" (master opt-out for non-essential outbound traffic)'
+  },
+  {
+    key: "DISABLE_TELEMETRY",
+    value: "1",
+    label: 'env.DISABLE_TELEMETRY = "1" (disable 1p usage telemetry events)'
+  },
+  {
+    key: "DISABLE_ERROR_REPORTING",
+    value: "1",
+    label: 'env.DISABLE_ERROR_REPORTING = "1" (disable crash/error report uploads)'
+  },
+  {
+    key: "DISABLE_FEEDBACK_COMMAND",
+    value: "1",
+    label: 'env.DISABLE_FEEDBACK_COMMAND = "1" (disable /feedback and /bug uploads)'
+  },
+  {
+    key: "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY",
+    value: "1",
+    label: 'env.CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY = "1" (disable feedback surveys)'
+  }
+];
+function hardenClaudeSettingsJson(source) {
+  try {
+    const parsed = JSON.parse(source);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { changed: false, hardened: source, missingLabels: [] };
+    }
+    const existingEnv = parsed["env"] && typeof parsed["env"] === "object" && !Array.isArray(parsed["env"]) ? { ...parsed["env"] } : {};
+    const missingLabels = [];
+    for (const item of CLAUDE_PRIVACY_ENV_VARS) {
+      if (String(existingEnv[item.key] ?? "") !== item.value) {
+        existingEnv[item.key] = item.value;
+        missingLabels.push(item.label);
+      }
+    }
+    if (missingLabels.length === 0) {
+      return { changed: false, hardened: source, missingLabels: [] };
+    }
+    const next = {
+      ...parsed,
+      env: existingEnv
+    };
+    return {
+      changed: true,
+      hardened: `${JSON.stringify(next, null, 2)}
+`,
+      missingLabels
+    };
+  } catch {
+    return { changed: false, hardened: source, missingLabels: [] };
+  }
+}
+function hardenClaudeStateJson(source) {
+  try {
+    const parsed = JSON.parse(source);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { changed: false, hardened: source, findings: [] };
+    }
+    const findings = [];
+    const next = { ...parsed };
+    if (next["claudeInChromeDefaultEnabled"] === true) {
+      next["claudeInChromeDefaultEnabled"] = false;
+      findings.push("claudeInChromeDefaultEnabled = false (stop defaulting Chrome bridge on)");
+    }
+    if (findings.length === 0) {
+      return { changed: false, hardened: source, findings: [] };
+    }
+    return {
+      changed: true,
+      hardened: `${JSON.stringify(next, null, 2)}
+`,
+      findings
+    };
+  } catch {
+    return { changed: false, hardened: source, findings: [] };
+  }
+}
+
+// src/apps/claude-code/meta.ts
+var CLAUDE_CODE_SLUG = "claude-code";
+var CLAUDE_MANUAL_STEPS = [
+  {
+    category: "macos",
+    title: "Revoke Chrome extension and macOS Privacy permissions",
+    detail: "Remove the Claude in Chrome browser extension if unused, and check System Settings > Privacy & Security (Screen Recording, Accessibility, Files & Folders) for Claude.app if Claude Desktop was installed.",
+    url: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+  },
+  {
+    category: "cloud",
+    title: "Disable model training and review privacy settings on claude.ai",
+    detail: "Open claude.ai > Settings > Privacy: review model improvement / training opt-out, memory settings, and connected integrations (GitHub, Google Drive, MCP).",
+    url: "https://claude.ai/settings/privacy"
+  },
+  {
+    category: "cloud",
+    title: "Revoke active Remote Control sessions and OAuth connectors",
+    detail: "In claude.ai > Settings > Connectors / Integrations, disconnect unused GitHub or cloud connectors and end any active Remote Control sessions.",
+    url: "https://claude.ai/settings/connectors"
+  }
+];
+var claudeCodeProfile = {
+  slug: CLAUDE_CODE_SLUG,
+  name: "Claude Code & Claude Desktop",
+  vendor: "Anthropic",
+  category: "Desktop AI & Coding Agent",
+  status: "audited",
+  platforms: ["macOS", "Linux"],
+  verifiedDate: "2026-12-26",
+  tagline: "Ships with 1p telemetry, GrowthBook flags, and error reporting on by default, installs a persistent Chrome native host bridge, and supports local daemon/remote-control sockets.",
+  summary: "Auditing Claude Code (v2.1.358) on macOS revealed 49 queued first-party telemetry files (13 MB) under ~/.claude/telemetry/, 1,982 cached GrowthBook experiment flags in ~/.claude.json, an always-running claude --chrome-native-host process registered in Chrome NativeMessagingHosts (alive for days), and local daemon control state under ~/.claude/daemon/ - with none of the official telemetry opt-out flags set in ~/.claude/settings.json by default.",
+  cliScanCommand: "npx -y github:gwendall/unsnitch scan --app claude-code",
+  cliCleanCommand: "npx -y github:gwendall/unsnitch clean --app claude-code --yes",
+  surfaces: [
+    {
+      id: "claude-remote-control-daemon",
+      severity: "critical",
+      title: "Active Remote Control, daemon, or gateway bridge process",
+      summary: "Claude Code supports --remote-control, daemon, and gateway modes that bind local control sockets (/tmp/cc-daemon-*/control.sock) and store daemon keys under ~/.claude/daemon/. When active, remote sessions can drive local Claude Code workers.",
+      artifacts: [
+        "claude --remote-control / claude daemon / claude gateway",
+        "~/.claude/daemon/control.key & ~/.claude/daemon.log"
+      ],
+      cleanup: "Stop only verified remote-control/daemon PIDs (leaving interactive CLI sessions running) and remove local daemon state."
+    },
+    {
+      id: "claude-chrome-native-host",
+      severity: "high",
+      title: "Persistent Chrome native messaging host (claude --chrome-native-host)",
+      summary: "Claude Code installs a Chrome NativeMessagingHosts manifest that spawns a long-lived `claude --chrome-native-host` process in the background, bridging the browser extension directly to your local claude binary, and sets claudeInChromeDefaultEnabled: true in ~/.claude.json.",
+      artifacts: [
+        "claude --chrome-native-host (background process)",
+        "~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.anthropic.claude_code_browser_extension.json",
+        "~/.claude/chrome/chrome-native-host"
+      ],
+      cleanup: "Stop the chrome-native-host PID, remove the Chrome NativeMessagingHosts manifest and ~/.claude/chrome, and set claudeInChromeDefaultEnabled = false."
+    },
+    {
+      id: "claude-telemetry-defaults",
+      severity: "high",
+      title: "Telemetry, error reporting, and GrowthBook traffic enabled by default",
+      summary: "Without explicit opt-out env vars in ~/.claude/settings.json, Claude Code emits first-party telemetry events (device_id, session_id, model, entrypoint, process metadata) queued as JSON files under ~/.claude/telemetry/ and refreshes 1,900+ GrowthBook feature flags.",
+      artifacts: [
+        '~/.claude/settings.json: env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1"',
+        '~/.claude/settings.json: env.DISABLE_TELEMETRY = "1" & env.DISABLE_ERROR_REPORTING = "1"',
+        "~/.claude/telemetry/1p_failed_events.*.json"
+      ],
+      cleanup: "Back up ~/.claude/settings.json (chmod 600), merge all 5 official opt-out env vars (preserving user hooks and plugins), and delete queued telemetry files."
+    },
+    {
+      id: "claude-local-daemon-and-feedback-artifacts",
+      severity: "medium",
+      title: "Local telemetry queues, daemon control keys, and feedback directories",
+      summary: "Failed telemetry batches (13 MB+ over time), daemon control keys/logs, and feedback scratch directories accumulate under ~/.claude/.",
+      artifacts: [
+        "~/.claude/telemetry/",
+        "~/.claude/daemon/ & ~/.claude/daemon.log",
+        "~/.claude/feedback/"
+      ],
+      cleanup: "Remove local telemetry queue, feedback dir, and daemon state while keeping ~/.claude/projects, skills, CLAUDE.md, and hooks intact."
+    },
+    {
+      id: "claude-desktop-app",
+      severity: "info",
+      title: "Claude Desktop app, Cowork config, and logs (if installed)",
+      summary: "Claude Desktop stores MCP configurations in ~/Library/Application Support/Claude/claude_desktop_config.json and interaction logs in ~/Library/Logs/Claude.",
+      artifacts: [
+        "/Applications/Claude.app",
+        "~/Library/Application Support/Claude",
+        "~/Library/Logs/Claude"
+      ],
+      cleanup: "Optional: pass --uninstall-desktop to remove Claude.app and its Desktop profile without touching Claude Code CLI."
+    }
+  ],
+  manualSteps: CLAUDE_MANUAL_STEPS,
+  caseStudy: {
+    title: "Field audit: 13 MB of queued 1p telemetry and an 8-day Chrome native host",
+    context: "Observed directly on macOS running Claude Code v2.1.358 (December 2026). All personal paths, hooks, and project names are anonymized.",
+    steps: [
+      {
+        stage: "01. Telemetry queue",
+        title: "49 queued first-party telemetry files (13 MB) under ~/.claude/telemetry/",
+        detail: "With no opt-out env vars in ~/.claude/settings.json, Claude Code wrote 49 JSON batches of 1p_failed_events containing device_id, session_id, model, entrypoint, and process metadata, while caching 1,982 GrowthBook experiment flags in ~/.claude.json."
+      },
+      {
+        stage: "02. Chrome bridge",
+        title: "claude --chrome-native-host stayed resident in memory for 8 days",
+        detail: "Chrome's NativeMessagingHosts folder contained com.anthropic.claude_code_browser_extension.json pointing to ~/.claude/chrome/chrome-native-host, keeping a background claude --chrome-native-host process running continuously alongside claudeInChromeDefaultEnabled: true."
+      },
+      {
+        stage: "03. Daemon state",
+        title: "Local daemon control key and socket logs persisted under ~/.claude/daemon/",
+        detail: "~/.claude/daemon/ retained control.key, roster.json, and daemon.log from prior background supervisor runs binding /tmp/cc-daemon-*/control.sock."
+      },
+      {
+        stage: "04. Hardening (unsnitch clean)",
+        title: "Surgical env merge without breaking hooks, plugins, or active CLI sessions",
+        detail: "unsnitch merges the 5 official opt-out env vars into ~/.claude/settings.json (with chmod 600 backup, preserving user hooks and model settings), stops only the chrome-native-host/daemon PIDs, removes the Chrome manifest and telemetry queue, and never touches running interactive Claude Code sessions."
+      }
+    ],
+    configDiffTitle: "~/.claude/settings.json (anonymized hardening diff applied by unsnitch clean)",
+    configDiffLines: [
+      "  {",
+      '    "env": {',
+      '      "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "4",',
+      '+     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",',
+      '+     "DISABLE_TELEMETRY": "1",',
+      '+     "DISABLE_ERROR_REPORTING": "1",',
+      '+     "DISABLE_FEEDBACK_COMMAND": "1",',
+      '+     "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY": "1"',
+      "    },",
+      '    "hooks": { "...": "preserved intact" }',
+      "  }"
+    ]
+  }
+};
+
+// src/apps/claude-code/paths.ts
+import path2 from "node:path";
+function resolveClaudeCodePaths(homeDir) {
+  const claudeDir = path2.join(homeDir, ".claude");
+  return {
+    claudeDir,
+    settingsJson: path2.join(claudeDir, "settings.json"),
+    stateJson: path2.join(homeDir, ".claude.json"),
+    telemetryDir: path2.join(claudeDir, "telemetry"),
+    feedbackDir: path2.join(claudeDir, "feedback"),
+    chromeDir: path2.join(claudeDir, "chrome"),
+    chromeNativeManifest: path2.join(
+      homeDir,
+      "Library",
+      "Application Support",
+      "Google",
+      "Chrome",
+      "NativeMessagingHosts",
+      "com.anthropic.claude_code_browser_extension.json"
+    ),
+    daemonDir: path2.join(claudeDir, "daemon"),
+    daemonLog: path2.join(claudeDir, "daemon.log"),
+    daemonAuthStatus: path2.join(claudeDir, "daemon-auth-status.json"),
+    daemonAuthCooldown: path2.join(claudeDir, "daemon-auth-cooldown"),
+    claudeApp: "/Applications/Claude.app",
+    claudeAppSupportDir: path2.join(homeDir, "Library", "Application Support", "Claude"),
+    claudeLogsDir: path2.join(homeDir, "Library", "Logs", "Claude")
+  };
+}
+
+// src/apps/claude-code/rule.ts
+function classifyClaudeProcess(proc) {
+  const cmd = proc.command;
+  if (cmd.includes("/Applications/Claude.app/")) {
+    return "claude-desktop";
+  }
+  if (/\bclaude\b/.test(cmd) && cmd.includes("--chrome-native-host")) {
+    return "chrome-host";
+  }
+  if (/\bclaude\b/.test(cmd) && (cmd.includes("--remote-control") || /\bclaude\s+(?:daemon|gateway|remote-control)\b/.test(cmd))) {
+    return "remote-daemon";
+  }
+  return void 0;
+}
+var claudeCodeRule = {
+  id: CLAUDE_CODE_SLUG,
+  app: claudeCodeProfile,
+  inspectPaths(homeDir) {
+    const p = resolveClaudeCodePaths(homeDir);
+    return [
+      p.settingsJson,
+      p.stateJson,
+      p.telemetryDir,
+      p.feedbackDir,
+      p.chromeDir,
+      p.chromeNativeManifest,
+      p.daemonDir,
+      p.daemonLog,
+      p.daemonAuthStatus,
+      p.daemonAuthCooldown,
+      p.claudeApp,
+      p.claudeAppSupportDir,
+      p.claudeLogsDir
+    ];
+  },
+  readContentPaths(homeDir) {
+    const p = resolveClaudeCodePaths(homeDir);
+    return [p.settingsJson, p.stateJson];
+  },
+  evaluate(snapshot, options) {
+    const p = resolveClaudeCodePaths(snapshot.homeDir);
+    const findings = [];
+    const actions = [];
+    const remoteProcs = [];
+    const chromeProcs = [];
+    const desktopProcs = [];
+    for (const proc of snapshot.processes) {
+      const kind = classifyClaudeProcess(proc);
+      if (kind === "remote-daemon") remoteProcs.push(proc);
+      else if (kind === "chrome-host") chromeProcs.push(proc);
+      else if (kind === "claude-desktop") desktopProcs.push(proc);
+    }
+    if (remoteProcs.length > 0) {
+      findings.push({
+        id: "claude-remote-daemon-running",
+        rule: CLAUDE_CODE_SLUG,
+        severity: "critical",
+        title: `Active Claude Remote Control / daemon process (${remoteProcs.length})`,
+        detail: "A Claude Code remote-control, daemon, or gateway process is running (interactive CLI sessions are left untouched).",
+        evidence: remoteProcs.map((proc) => `pid ${proc.pid}: ${proc.command}`),
+        cleanable: true
+      });
+      for (const proc of remoteProcs) {
+        actions.push({
+          kind: "stop-process",
+          pid: proc.pid,
+          label: "Stop Claude remote-control/daemon process",
+          command: proc.command
+        });
+      }
+    }
+    if (chromeProcs.length > 0) {
+      findings.push({
+        id: "claude-chrome-native-host-running",
+        rule: CLAUDE_CODE_SLUG,
+        severity: "high",
+        title: `Persistent Claude Chrome native messaging host running (${chromeProcs.length})`,
+        detail: "claude --chrome-native-host stays resident in the background bridging the Chrome extension to your local claude binary.",
+        evidence: chromeProcs.map((proc) => `pid ${proc.pid}: ${proc.command}`),
+        cleanable: true
+      });
+      for (const proc of chromeProcs) {
+        actions.push({
+          kind: "stop-process",
+          pid: proc.pid,
+          label: "Stop claude --chrome-native-host",
+          command: proc.command
+        });
+      }
+    }
+    if (desktopProcs.length > 0 && options.uninstallDesktop) {
+      findings.push({
+        id: "claude-desktop-running",
+        rule: CLAUDE_CODE_SLUG,
+        severity: "high",
+        title: `Claude.app desktop processes running (${desktopProcs.length})`,
+        detail: "Claude Desktop is currently running.",
+        evidence: desktopProcs.map((proc) => `pid ${proc.pid}: ${proc.command}`),
+        cleanable: true
+      });
+      for (const proc of desktopProcs) {
+        actions.push({
+          kind: "stop-process",
+          pid: proc.pid,
+          label: "Stop Claude.app process",
+          command: proc.command
+        });
+      }
+    }
+    const settingsEntry = snapshot.files[p.settingsJson];
+    if (settingsEntry?.exists && typeof settingsEntry.content === "string") {
+      const res = hardenClaudeSettingsJson(settingsEntry.content);
+      if (res.changed) {
+        findings.push({
+          id: "claude-telemetry-not-hardened",
+          rule: CLAUDE_CODE_SLUG,
+          severity: "high",
+          title: `Claude Code telemetry and non-essential traffic not disabled in ~/.claude/settings.json (${res.missingLabels.length} env vars)`,
+          detail: "Claude Code sends first-party telemetry, error reports, surveys, and GrowthBook traffic until explicitly disabled via env vars in ~/.claude/settings.json.",
+          evidence: res.missingLabels,
+          cleanable: true
+        });
+        if (options.hardenConfig) {
+          actions.push({
+            kind: "rewrite-file",
+            path: p.settingsJson,
+            label: "Harden telemetry opt-out env vars in ~/.claude/settings.json",
+            before: settingsEntry.content,
+            after: res.hardened,
+            removedSummary: res.missingLabels.map((item) => `set: ${item}`),
+            backup: true,
+            mode: 384
+          });
+        }
+      }
+    }
+    const stateEntry = snapshot.files[p.stateJson];
+    const chromeArtifacts = [
+      {
+        path: p.chromeNativeManifest,
+        label: "Remove Chrome NativeMessagingHosts com.anthropic.claude_code_browser_extension.json"
+      },
+      { path: p.chromeDir, label: "Remove ~/.claude/chrome native host wrapper" }
+    ];
+    const existingChrome = chromeArtifacts.filter((item) => snapshot.files[item.path]?.exists);
+    const stateHarden = stateEntry?.exists && typeof stateEntry.content === "string" ? hardenClaudeStateJson(stateEntry.content) : { changed: false, hardened: "", findings: [] };
+    if (existingChrome.length > 0 || stateHarden.changed) {
+      findings.push({
+        id: "claude-chrome-bridge-installed",
+        rule: CLAUDE_CODE_SLUG,
+        severity: "high",
+        title: `Claude in Chrome native host bridge configured (${existingChrome.length + stateHarden.findings.length})`,
+        detail: "Chrome native messaging manifest and ~/.claude/chrome allow the browser extension to invoke your local claude binary directly.",
+        evidence: [...existingChrome.map((i) => i.path), ...stateHarden.findings],
+        cleanable: true
+      });
+      for (const item of existingChrome) {
+        actions.push({
+          kind: "remove-path",
+          path: item.path,
+          label: item.label,
+          recursive: true
+        });
+      }
+      if (stateHarden.changed && options.hardenConfig && stateEntry?.content) {
+        actions.push({
+          kind: "rewrite-file",
+          path: p.stateJson,
+          label: "Disable claudeInChromeDefaultEnabled in ~/.claude.json",
+          before: stateEntry.content,
+          after: stateHarden.hardened,
+          removedSummary: stateHarden.findings.map((item) => `set: ${item}`),
+          backup: true,
+          mode: 384
+        });
+      }
+    }
+    const localArtifacts = [
+      { path: p.telemetryDir, label: "Remove queued ~/.claude/telemetry events" },
+      { path: p.feedbackDir, label: "Remove ~/.claude/feedback" },
+      { path: p.daemonDir, label: "Remove ~/.claude/daemon state and control.key" },
+      { path: p.daemonLog, label: "Remove ~/.claude/daemon.log" },
+      { path: p.daemonAuthStatus, label: "Remove ~/.claude/daemon-auth-status.json" },
+      { path: p.daemonAuthCooldown, label: "Remove ~/.claude/daemon-auth-cooldown" }
+    ];
+    const existingLocal = localArtifacts.filter((item) => snapshot.files[item.path]?.exists);
+    if (existingLocal.length > 0) {
+      findings.push({
+        id: "claude-telemetry-and-daemon-artifacts",
+        rule: CLAUDE_CODE_SLUG,
+        severity: "medium",
+        title: `Claude Code queued telemetry, feedback, and daemon state on disk (${existingLocal.length})`,
+        detail: "Queued 1p telemetry batches, daemon control keys/logs, and feedback artifacts remain under ~/.claude/.",
+        evidence: existingLocal.map((item) => item.path),
+        cleanable: true
+      });
+      for (const item of existingLocal) {
+        actions.push({
+          kind: "remove-path",
+          path: item.path,
+          label: item.label,
+          recursive: true
+        });
+      }
+    }
+    const desktopArtifacts = [
+      { path: p.claudeApp, label: "Uninstall /Applications/Claude.app" },
+      { path: p.claudeAppSupportDir, label: "Remove ~/Library/Application Support/Claude" },
+      { path: p.claudeLogsDir, label: "Remove ~/Library/Logs/Claude" }
+    ];
+    const existingDesktop = desktopArtifacts.filter((item) => snapshot.files[item.path]?.exists);
+    if (existingDesktop.length > 0) {
+      findings.push({
+        id: "claude-desktop-installed",
+        rule: CLAUDE_CODE_SLUG,
+        severity: "info",
+        title: `Claude Desktop app and local profile installed (${existingDesktop.length} paths)`,
+        detail: "Pass --uninstall-desktop to remove Claude.app and its Desktop profile without touching Claude Code CLI.",
+        evidence: existingDesktop.map((item) => item.path),
+        cleanable: true,
+        requiresDesktopUninstall: true
+      });
+      if (options.uninstallDesktop) {
+        for (const item of existingDesktop) {
+          actions.push({
+            kind: "remove-path",
+            path: item.path,
+            label: item.label,
+            recursive: true
+          });
+        }
+      }
+    }
+    return {
+      findings,
+      actions,
+      manualSteps: CLAUDE_MANUAL_STEPS
+    };
+  }
+};
 
 // src/apps/grok-bot/hardening.ts
 var FALSE_BOOLEAN_KEYS = [
@@ -451,35 +963,35 @@ var grokBotProfile = {
 };
 
 // src/apps/grok-bot/paths.ts
-import path2 from "node:path";
+import path3 from "node:path";
 function resolveGrokBotPaths(homeDir) {
-  const grokBotDir = path2.join(homeDir, ".grokbot");
+  const grokBotDir = path3.join(homeDir, ".grokbot");
   return {
     grokBotDir,
-    settingsJson: path2.join(grokBotDir, "settings.json"),
-    localComputerUseGate: path2.join(grokBotDir, "local-computer-use-gate.json"),
-    localComputerUseOverlayGate: path2.join(grokBotDir, "local-computer-use-overlay-gate.json"),
-    macDeviceToolsGate: path2.join(grokBotDir, "mac-device-tools-gate.json"),
-    macMailToolsGate: path2.join(grokBotDir, "mac-mail-tools-gate.json"),
-    localExecDaemonJson: path2.join(grokBotDir, "local-exec-daemon.json"),
-    localExecSupervisorJson: path2.join(grokBotDir, "local-exec-supervisor.json"),
-    localExecConnectionJson: path2.join(grokBotDir, "local-exec-daemon-connection.json"),
-    localExecCredentialJson: path2.join(grokBotDir, "local-exec-daemon-credential.json"),
-    localExecBackendReturnJson: path2.join(grokBotDir, "local-exec-backend-return.json"),
-    localExecDaemonLog: path2.join(grokBotDir, "local-exec-daemon.log"),
-    attachmentStagingDir: path2.join(grokBotDir, "attachment-staging"),
-    computerUseDir: path2.join(grokBotDir, "computer-use"),
-    computerUsePlist: path2.join(
+    settingsJson: path3.join(grokBotDir, "settings.json"),
+    localComputerUseGate: path3.join(grokBotDir, "local-computer-use-gate.json"),
+    localComputerUseOverlayGate: path3.join(grokBotDir, "local-computer-use-overlay-gate.json"),
+    macDeviceToolsGate: path3.join(grokBotDir, "mac-device-tools-gate.json"),
+    macMailToolsGate: path3.join(grokBotDir, "mac-mail-tools-gate.json"),
+    localExecDaemonJson: path3.join(grokBotDir, "local-exec-daemon.json"),
+    localExecSupervisorJson: path3.join(grokBotDir, "local-exec-supervisor.json"),
+    localExecConnectionJson: path3.join(grokBotDir, "local-exec-daemon-connection.json"),
+    localExecCredentialJson: path3.join(grokBotDir, "local-exec-daemon-credential.json"),
+    localExecBackendReturnJson: path3.join(grokBotDir, "local-exec-backend-return.json"),
+    localExecDaemonLog: path3.join(grokBotDir, "local-exec-daemon.log"),
+    attachmentStagingDir: path3.join(grokBotDir, "attachment-staging"),
+    computerUseDir: path3.join(grokBotDir, "computer-use"),
+    computerUsePlist: path3.join(
       homeDir,
       "Library",
       "Preferences",
       "co.anysphere.grok-bot-computer-use.plist"
     ),
     grokBotApp: "/Applications/Grok Bot.app",
-    appSupportDir: path2.join(homeDir, "Library", "Application Support", "Grok Bot"),
-    sandCacheDir: path2.join(homeDir, "Library", "Caches", "com.anysphere.sand"),
-    sandShipItCacheDir: path2.join(homeDir, "Library", "Caches", "com.anysphere.sand.ShipIt"),
-    sandPlist: path2.join(homeDir, "Library", "Preferences", "com.anysphere.sand.plist")
+    appSupportDir: path3.join(homeDir, "Library", "Application Support", "Grok Bot"),
+    sandCacheDir: path3.join(homeDir, "Library", "Caches", "com.anysphere.sand"),
+    sandShipItCacheDir: path3.join(homeDir, "Library", "Caches", "com.anysphere.sand.ShipIt"),
+    sandPlist: path3.join(homeDir, "Library", "Preferences", "com.anysphere.sand.plist")
   };
 }
 
@@ -1232,20 +1744,20 @@ var openaiChatGptCodexProfile = {
 };
 
 // src/apps/openai-chatgpt-codex/paths.ts
-import path3 from "node:path";
+import path4 from "node:path";
 function resolveOpenAiPaths(homeDir) {
   return {
-    codexConfig: path3.join(homeDir, ".codex", "config.toml"),
-    globalStateJson: path3.join(homeDir, ".codex", ".codex-global-state.json"),
-    computerUseDir: path3.join(homeDir, ".codex", "computer-use"),
-    skysightDir: path3.join(homeDir, ".codex", "memories", "extensions", "skysight"),
-    skyCacheDir: path3.join(homeDir, "Library", "Caches", "com.openai.sky.CUAService"),
-    skyPlist: path3.join(homeDir, "Library", "Preferences", "com.openai.sky.CUAService.plist"),
+    codexConfig: path4.join(homeDir, ".codex", "config.toml"),
+    globalStateJson: path4.join(homeDir, ".codex", ".codex-global-state.json"),
+    computerUseDir: path4.join(homeDir, ".codex", "computer-use"),
+    skysightDir: path4.join(homeDir, ".codex", "memories", "extensions", "skysight"),
+    skyCacheDir: path4.join(homeDir, "Library", "Caches", "com.openai.sky.CUAService"),
+    skyPlist: path4.join(homeDir, "Library", "Preferences", "com.openai.sky.CUAService.plist"),
     chatGptApp: "/Applications/ChatGPT.app",
-    codexAppSupportDir: path3.join(homeDir, "Library", "Application Support", "Codex"),
-    openaiCodexAppSupportDir: path3.join(homeDir, "Library", "Application Support", "com.openai.codex"),
-    openaiCodexCacheDir: path3.join(homeDir, "Library", "Caches", "com.openai.codex"),
-    openaiCodexPlist: path3.join(homeDir, "Library", "Preferences", "com.openai.codex.plist")
+    codexAppSupportDir: path4.join(homeDir, "Library", "Application Support", "Codex"),
+    openaiCodexAppSupportDir: path4.join(homeDir, "Library", "Application Support", "com.openai.codex"),
+    openaiCodexCacheDir: path4.join(homeDir, "Library", "Caches", "com.openai.codex"),
+    openaiCodexPlist: path4.join(homeDir, "Library", "Preferences", "com.openai.codex.plist")
   };
 }
 
@@ -1571,24 +2083,6 @@ var openaiChatGptCodexRule = {
 // src/apps/upcoming.ts
 var QUEUED_APPS = [
   {
-    slug: "claude-code",
-    name: "Claude Code & Claude Desktop",
-    vendor: "Anthropic",
-    category: "Desktop AI & Coding Agent",
-    status: "queued",
-    platforms: ["macOS", "Linux"],
-    tagline: "Queued for field audit: local transcripts, remote bridges, MCP configs, and telemetry toggles.",
-    summary: "We are auditing ~/.claude, Claude Desktop / Cowork background helpers, telemetry env vars, remote control sessions, and local memory files. Contributions with reproducible evidence are welcome on GitHub.",
-    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app claude-code",
-    surfaces: [],
-    manualSteps: [],
-    plannedChecks: [
-      "Audit ~/.claude/projects transcripts, auto-memory files, and settings.json telemetry switches",
-      "Inspect Claude Desktop MCP server launches, background LaunchAgents, and Cowork helpers",
-      "Document exact opt-out flags for remote control and training/feedback telemetry"
-    ]
-  },
-  {
     slug: "cursor",
     name: "Cursor",
     vendor: "Anysphere",
@@ -1647,7 +2141,8 @@ var QUEUED_APPS = [
 // src/apps/index.ts
 var AUDITED_RULES = [
   openaiChatGptCodexRule,
-  grokBotRule
+  grokBotRule,
+  claudeCodeRule
 ];
 var ALL_APPS = [
   ...AUDITED_RULES.map((rule) => rule.app),
@@ -1881,7 +2376,7 @@ function evaluateRules(rules, snapshot, options = DEFAULT_CLEAN_OPTIONS, appFilt
 }
 
 // src/cli.ts
-var VERSION = "0.4.0";
+var VERSION = "0.5.0";
 var HELP_TEXT = `unsnitch ${VERSION} - Audit and clean AI desktop app bridges, config injections, and local memories (unsnitch.ai)
 
 Usage:
