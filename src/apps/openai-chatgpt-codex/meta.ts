@@ -65,8 +65,9 @@ export const openaiChatGptCodexProfile: AppProfile = {
   slug: OPENAI_CHATGPT_CODEX_SLUG,
   name: "ChatGPT Desktop / Skydive / Codex",
   vendor: "OpenAI",
-  category: "Desktop AI & Coding Agent",
+  category: "coding-agents",
   status: "audited",
+  verdict: "high-exposure",
   platforms: ["macOS"],
   verifiedDate: "2026-12-22",
   tagline:

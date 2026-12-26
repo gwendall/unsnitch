@@ -30,8 +30,9 @@ export const claudeCodeProfile: AppProfile = {
   slug: CLAUDE_CODE_SLUG,
   name: "Claude Code & Claude Desktop",
   vendor: "Anthropic",
-  category: "Desktop AI & Coding Agent",
+  category: "coding-agents",
   status: "audited",
+  verdict: "high-exposure",
   platforms: ["macOS", "Linux"],
   verifiedDate: "2026-12-26",
   tagline:

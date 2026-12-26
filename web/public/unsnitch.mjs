@@ -60,7 +60,21 @@ function isSafeRemovalPath(targetPath, homeDir) {
     ),
     path.join(resolvedHome, "Library", "Application Support", "Claude"),
     path.join(resolvedHome, "Library", "Logs", "Claude"),
-    "/Applications/Claude.app"
+    "/Applications/Claude.app",
+    path.join(resolvedHome, ".t3", "userdata", "clerk-tokens.json"),
+    path.join(resolvedHome, ".t3", "userdata", "secrets", "cloud-link-ed25519-key-pair.bin"),
+    path.join(resolvedHome, ".t3", "userdata", "anonymous-id"),
+    path.join(resolvedHome, ".t3", "usage-host-id"),
+    path.join(resolvedHome, ".t3", "userdata", "usage-scan-cache-"),
+    path.join(resolvedHome, ".t3", "userdata", "usage-antigravity-cache-"),
+    path.join(resolvedHome, ".t3", "userdata", "logs"),
+    path.join(resolvedHome, "Library", "Application Support", "t3code-v2"),
+    path.join(resolvedHome, "Library", "Application Support", "t3code-backend-recovery"),
+    path.join(resolvedHome, "Library", "Caches", "com.t3tools.t3code"),
+    path.join(resolvedHome, "Library", "Caches", "t3code-updater"),
+    path.join(resolvedHome, "Library", "Preferences", "com.t3tools.t3code.plist"),
+    "/Applications/T3 Code (Beta).app",
+    "/Applications/T3 Code.app"
   ];
   return allowedPrefixes.some(
     (prefix) => resolved === prefix || resolved.startsWith(`${prefix}${path.sep}`) || resolved.startsWith(prefix)
@@ -222,6 +236,7 @@ function inspectFile(targetPath, readContent) {
       exists: true,
       isDirectory: false,
       sizeBytes: stat.size,
+      mode: stat.mode & 511,
       ...content !== void 0 ? { content } : {}
     };
   } catch {
@@ -360,8 +375,9 @@ var claudeCodeProfile = {
   slug: CLAUDE_CODE_SLUG,
   name: "Claude Code & Claude Desktop",
   vendor: "Anthropic",
-  category: "Desktop AI & Coding Agent",
+  category: "coding-agents",
   status: "audited",
+  verdict: "high-exposure",
   platforms: ["macOS", "Linux"],
   verifiedDate: "2026-12-26",
   tagline: "Ships with 1p telemetry, GrowthBook flags, and error reporting on by default, installs a persistent Chrome native host bridge, and supports local daemon/remote-control sockets.",
@@ -858,8 +874,9 @@ var grokBotProfile = {
   slug: GROK_BOT_SLUG,
   name: "Grok Bot Desktop",
   vendor: "xAI",
-  category: "Desktop AI & Computer-Use Agent",
+  category: "coding-agents",
   status: "audited",
+  verdict: "high-exposure",
   platforms: ["macOS"],
   verifiedDate: "2026-12-25",
   tagline: "Runs a persistent cloud local-exec gateway daemon, CUGrokBotService Computer Use helper, macOS device tool gates, and WebSocket egress endpoints.",
@@ -1616,8 +1633,9 @@ var openaiChatGptCodexProfile = {
   slug: OPENAI_CHATGPT_CODEX_SLUG,
   name: "ChatGPT Desktop / Skydive / Codex",
   vendor: "OpenAI",
-  category: "Desktop AI & Coding Agent",
+  category: "coding-agents",
   status: "audited",
+  verdict: "high-exposure",
   platforms: ["macOS"],
   verifiedDate: "2026-12-22",
   tagline: "Shares ~/.codex with Codex CLI, launches a cloud exec-server bridge, injects hooks, and enables Codex CLI computer_use, memory import, and analytics by default.",
@@ -2080,17 +2098,584 @@ var openaiChatGptCodexRule = {
   }
 };
 
+// src/apps/t3-code/hardening.ts
+var REQUIRED_FLAGS = [
+  {
+    key: "enablePreviewTunnel",
+    desired: false,
+    label: "enablePreviewTunnel = false (block loopback port exposure over /api/preview/tunnel)"
+  },
+  {
+    key: "enableAgentBrowserAccess",
+    desired: false,
+    label: "enableAgentBrowserAccess = false (stop agents controlling embedded browser sessions)"
+  },
+  {
+    key: "requireConnectDeviceApproval",
+    desired: true,
+    label: "requireConnectDeviceApproval = true (require approval for new T3 Connect device keys)"
+  },
+  {
+    key: "enableAgentDeviceAccess",
+    desired: false,
+    label: "enableAgentDeviceAccess = false (keep agent OS device control off)"
+  }
+];
+function hardenT3SettingsJson(source) {
+  try {
+    const parsed = JSON.parse(source);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { changed: false, hardened: source, findings: [] };
+    }
+    const findings = [];
+    const next = { ...parsed };
+    for (const rule of REQUIRED_FLAGS) {
+      if (next[rule.key] !== rule.desired) {
+        next[rule.key] = rule.desired;
+        findings.push(rule.label);
+      }
+    }
+    const rawInstances = parsed["providerInstances"];
+    if (rawInstances && typeof rawInstances === "object" && !Array.isArray(rawInstances)) {
+      const updatedInstances = {};
+      for (const [instanceId, value] of Object.entries(rawInstances)) {
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+          const entry = { ...value };
+          if (entry["usageAccess"] === "allowed") {
+            entry["usageAccess"] = "denied";
+            findings.push(
+              `providerInstances.${instanceId}.usageAccess = "denied" (stop cross-provider session scraping)`
+            );
+          }
+          updatedInstances[instanceId] = entry;
+        } else {
+          updatedInstances[instanceId] = value;
+        }
+      }
+      next["providerInstances"] = updatedInstances;
+    }
+    if (findings.length === 0) {
+      return { changed: false, hardened: source, findings: [] };
+    }
+    return {
+      changed: true,
+      hardened: `${JSON.stringify(next, null, 2)}
+`,
+      findings
+    };
+  } catch {
+    return { changed: false, hardened: source, findings: [] };
+  }
+}
+
+// src/apps/t3-code/meta.ts
+var T3_CODE_SLUG = "t3-code";
+var T3_MANUAL_STEPS = [
+  {
+    category: "macos",
+    title: "Export telemetry opt-out env vars or install T3 Managed Policy",
+    detail: "Add `export T3CODE_TELEMETRY_ENABLED=false` and `export DO_NOT_TRACK=1` to your shell profile, or create `/Library/Application Support/T3Code/policy.json` with limits `{ connect: false, telemetry: false, previewTunnel: false, browserCookieImport: false, webhookTasks: false }` to lock down T3 Code system-wide."
+  },
+  {
+    category: "macos",
+    title: "Revoke macOS Privacy permissions (Screen Recording, Accessibility, Automation)",
+    detail: "System Settings > Privacy & Security: review and remove T3 Code (Beta) from Screen Recording, Accessibility, Automation (AppleEvents), Calendars, Microphone, Camera, and Local Network.",
+    url: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+  },
+  {
+    category: "cloud",
+    title: "Unlink this Mac from T3 Connect / Cloud Link",
+    detail: "Open app.t3.codes > Settings > Connections and revoke this environment's relay link, Cloudflare Tunnel registration, and any paired mobile devices.",
+    url: "https://app.t3.codes/settings"
+  }
+];
+var t3CodeProfile = {
+  slug: T3_CODE_SLUG,
+  name: "T3 Code",
+  vendor: "T3 Tools",
+  category: "agent-wrappers",
+  status: "audited",
+  verdict: "high-exposure",
+  platforms: ["macOS", "Linux", "Windows"],
+  verifiedDate: "2026-12-26",
+  tagline: "Defaults loopback preview tunnel and agent browser access on, writes world-writable 0666 Clerk JWT tokens, caches 210 MB of cross-provider AI sessions, and enables relay telemetry unless opted out.",
+  summary: "Auditing T3 Code (Beta) v0.1.14 (com.t3tools.t3code) on macOS revealed default-on server exposure flags (enablePreviewTunnel = true, enableAgentBrowserAccess = true, requireConnectDeviceApproval = false), a world-writable 0666 clerk-tokens.json alongside a persistent Cloud Link Ed25519 key pair, 210 MB of cross-provider usage caches scraped from ~/.codex/sessions, ~/.claude/projects, and Antigravity conversation DBs, plus default-on relay telemetry and 210 MB+ of local NDJSON trace logs.",
+  cliScanCommand: "npx -y github:gwendall/unsnitch scan --app t3-code",
+  cliCleanCommand: "npx -y github:gwendall/unsnitch clean --app t3-code --yes",
+  surfaces: [
+    {
+      id: "t3-default-tunnel-and-browser-flags",
+      severity: "high",
+      title: "Default-on loopback preview tunnel, agent browser access, and unapproved Connect keys",
+      summary: "In T3 Code ServerSettings, enablePreviewTunnel defaults to true (exposing localhost ports over /api/preview/tunnel), enableAgentBrowserAccess defaults to true, and requireConnectDeviceApproval defaults to false so new T3 Connect device keys do not wait for approval.",
+      artifacts: [
+        "~/.t3/userdata/settings.json: enablePreviewTunnel = false",
+        "~/.t3/userdata/settings.json: enableAgentBrowserAccess = false",
+        "~/.t3/userdata/settings.json: requireConnectDeviceApproval = true"
+      ],
+      cleanup: "Back up ~/.t3/userdata/settings.json (chmod 600) and write explicit lockdown flags plus deny cross-provider usageAccess."
+    },
+    {
+      id: "t3-clerk-token-and-cloud-link",
+      severity: "high",
+      title: "World-writable Clerk JWT (0666) and persistent Cloud Link Ed25519 key pair",
+      summary: "~/.t3/userdata/clerk-tokens.json stores __clerk_client_jwt with mode 0666 (-rw-rw-rw-) on disk, alongside ~/.t3/userdata/secrets/cloud-link-ed25519-key-pair.bin used to authenticate T3 Cloud Link / Cloudflare Tunnel / t3_relay remote sessions.",
+      artifacts: [
+        "~/.t3/userdata/clerk-tokens.json (0666 permissions)",
+        "~/.t3/userdata/secrets/cloud-link-ed25519-key-pair.bin"
+      ],
+      cleanup: "Remove clerk-tokens.json and cloud-link-ed25519-key-pair.bin to sever T3 Connect / Cloud Link while keeping local statev2.sqlite threads intact."
+    },
+    {
+      id: "t3-cross-provider-session-scraping",
+      severity: "high",
+      title: "Cross-provider session scraping caches (~210 MB across Codex, Claude, Antigravity)",
+      summary: "When providerInstances.<id>.usageAccess is allowed, T3 Code scans local session transcripts and databases from other AI tools (4,429 Codex/Claude files and 639 Antigravity DBs observed on a live host) into large local caches under ~/.t3/userdata/.",
+      artifacts: [
+        "~/.t3/userdata/usage-scan-cache-v18.json (160 MB observed)",
+        "~/.t3/userdata/usage-antigravity-cache-v1.json (49 MB observed)",
+        "~/.t3/usage-host-id"
+      ],
+      cleanup: "Flip providerInstances.<id>.usageAccess to denied in settings.json and delete the cross-provider usage caches and usage-host-id."
+    },
+    {
+      id: "t3-relay-telemetry-and-trace-logs",
+      severity: "medium",
+      title: "Default-on relay telemetry, persistent anonymous-id, and 210 MB+ NDJSON trace logs",
+      summary: "T3 Code enables relay tracing by default outside CI unless T3CODE_TELEMETRY_ENABLED=false, DO_NOT_TRACK=1, or OTEL_SDK_DISABLED=true is set (or disabled via macOS Managed Policy). It also stores ~/.t3/userdata/anonymous-id and rotates 200+ MB of desktop and server trace logs.",
+      artifacts: [
+        "~/.t3/userdata/anonymous-id",
+        "~/.t3/userdata/logs/desktop.trace.ndjson* & server.trace.ndjson*",
+        "/Library/Application Support/T3Code/policy.json (official macOS policy path)"
+      ],
+      cleanup: "Remove anonymous-id and rotated trace logs, and export T3CODE_TELEMETRY_ENABLED=false + DO_NOT_TRACK=1 (or apply T3 Managed Policy)."
+    },
+    {
+      id: "t3-desktop-bundle-and-tcc",
+      severity: "info",
+      title: "Broad macOS TCC entitlements (AppleEvents, Screen Recording, Calendars, Mic, Camera)",
+      summary: "T3 Code (Beta).app declares NSAllowsArbitraryLoads, disable-library-validation, automation.apple-events, Screen Recording (SnapShot), Calendars full access, Microphone, Camera, Bluetooth, and Local Network usage descriptions.",
+      artifacts: [
+        "/Applications/T3 Code (Beta).app (com.t3tools.t3code)",
+        "~/Library/Application Support/t3code-v2",
+        "~/Library/Caches/com.t3tools.t3code & t3code-updater"
+      ],
+      cleanup: "Optional: pass --uninstall-desktop to remove T3 Code.app and its Electron profile, and review macOS Privacy & Security panes."
+    }
+  ],
+  manualSteps: T3_MANUAL_STEPS,
+  caseStudy: {
+    title: "Field audit: 210 MB cross-provider scrape, 0666 Clerk JWT, and loopback tunnel defaults",
+    context: "Observed directly on macOS running T3 Code (Beta) v0.1.14 (December 2026). All user paths, tokens, and session IDs are anonymized.",
+    steps: [
+      {
+        stage: "01. Hidden defaults",
+        title: "Loopback preview tunnel and agent browser access default to ON in ServerSettings",
+        detail: "Inspecting app.asar revealed enablePreviewTunnel defaults to true (forwarding loopback ports via /api/preview/tunnel), enableAgentBrowserAccess defaults to true, and requireConnectDeviceApproval defaults to false even when absent from settings.json."
+      },
+      {
+        stage: "02. Auth & relay state",
+        title: "clerk-tokens.json written with 0666 mode next to Cloud Link Ed25519 keys",
+        detail: "~/.t3/userdata/clerk-tokens.json held a live __clerk_client_jwt with -rw-rw-rw- permissions alongside ~/.t3/userdata/secrets/cloud-link-ed25519-key-pair.bin for T3 Connect / Cloudflare Tunnel relay authentication."
+      },
+      {
+        stage: "03. Cross-provider scrape",
+        title: "210 MB of cached metadata across 4,429 Codex/Claude files and 639 Antigravity DBs",
+        detail: "With providerInstances.*.usageAccess set to allowed, T3 Code indexed local session logs from separate AI tools into usage-scan-cache-v18.json (160 MB) and usage-antigravity-cache-v1.json (49 MB), alongside 210 MB of NDJSON trace logs."
+      },
+      {
+        stage: "04. Hardening (unsnitch clean)",
+        title: "Explicit settings lockdown and relay teardown while preserving local statev2.sqlite",
+        detail: "unsnitch writes explicit lockdown flags into ~/.t3/userdata/settings.json (chmod 600 backup), sets provider usageAccess to denied, removes Clerk/Cloud Link key files, usage scrape caches, anonymous-id, and trace logs without deleting local thread history."
+      }
+    ],
+    configDiffTitle: "~/.t3/userdata/settings.json (anonymized hardening diff applied by unsnitch clean)",
+    configDiffLines: [
+      "  {",
+      '    "idleCompaction": "onReturn",',
+      '+   "enablePreviewTunnel": false,',
+      '+   "enableAgentBrowserAccess": false,',
+      '+   "requireConnectDeviceApproval": true,',
+      '+   "enableAgentDeviceAccess": false,',
+      '    "providerInstances": {',
+      '      "codex": {',
+      '        "driver": "codex",',
+      '-       "usageAccess": "allowed"',
+      '+       "usageAccess": "denied"',
+      "      }",
+      "    }",
+      "  }"
+    ]
+  }
+};
+
+// src/apps/t3-code/paths.ts
+import path5 from "node:path";
+function resolveT3CodePaths(homeDir) {
+  const t3Dir = path5.join(homeDir, ".t3");
+  const userdataDir = path5.join(t3Dir, "userdata");
+  return {
+    t3Dir,
+    userdataDir,
+    settingsJson: path5.join(userdataDir, "settings.json"),
+    clerkTokensJson: path5.join(userdataDir, "clerk-tokens.json"),
+    cloudLinkKeyPair: path5.join(userdataDir, "secrets", "cloud-link-ed25519-key-pair.bin"),
+    anonymousId: path5.join(userdataDir, "anonymous-id"),
+    usageHostId: path5.join(t3Dir, "usage-host-id"),
+    usageScanCache: path5.join(userdataDir, "usage-scan-cache-v18.json"),
+    usageAntigravityCache: path5.join(userdataDir, "usage-antigravity-cache-v1.json"),
+    logsDir: path5.join(userdataDir, "logs"),
+    desktopAppBeta: "/Applications/T3 Code (Beta).app",
+    desktopAppStable: "/Applications/T3 Code.app",
+    appSupportV2: path5.join(homeDir, "Library", "Application Support", "t3code-v2"),
+    appSupportRecovery: path5.join(
+      homeDir,
+      "Library",
+      "Application Support",
+      "t3code-backend-recovery"
+    ),
+    cacheDir: path5.join(homeDir, "Library", "Caches", "com.t3tools.t3code"),
+    updaterCacheDir: path5.join(homeDir, "Library", "Caches", "t3code-updater"),
+    shipItCacheDir: path5.join(homeDir, "Library", "Caches", "com.t3tools.t3code.ShipIt"),
+    plist: path5.join(homeDir, "Library", "Preferences", "com.t3tools.t3code.plist")
+  };
+}
+
+// src/apps/t3-code/rule.ts
+function classifyT3Process(proc) {
+  const cmd = proc.command;
+  if (cmd.includes("cloudflared") && (cmd.includes("t3code") || cmd.includes(".t3/") || cmd.includes("t3.codes"))) {
+    return "t3-tunnel";
+  }
+  if (cmd.includes("/Applications/T3 Code (Beta).app/") || cmd.includes("/Applications/T3 Code.app/")) {
+    return "t3-desktop";
+  }
+  return void 0;
+}
+function formatMb(sizeBytes) {
+  if (typeof sizeBytes !== "number" || sizeBytes < 1024 * 1024) {
+    return "";
+  }
+  return ` (${Math.round(sizeBytes / (1024 * 1024))} MB)`;
+}
+var t3CodeRule = {
+  id: T3_CODE_SLUG,
+  app: t3CodeProfile,
+  inspectPaths(homeDir) {
+    const p = resolveT3CodePaths(homeDir);
+    return [
+      p.settingsJson,
+      p.clerkTokensJson,
+      p.cloudLinkKeyPair,
+      p.anonymousId,
+      p.usageHostId,
+      p.usageScanCache,
+      p.usageAntigravityCache,
+      p.logsDir,
+      p.desktopAppBeta,
+      p.desktopAppStable,
+      p.appSupportV2,
+      p.appSupportRecovery,
+      p.cacheDir,
+      p.updaterCacheDir,
+      p.shipItCacheDir,
+      p.plist
+    ];
+  },
+  readContentPaths(homeDir) {
+    const p = resolveT3CodePaths(homeDir);
+    return [p.settingsJson];
+  },
+  evaluate(snapshot, options) {
+    const p = resolveT3CodePaths(snapshot.homeDir);
+    const findings = [];
+    const actions = [];
+    const tunnelProcs = [];
+    const desktopProcs = [];
+    for (const proc of snapshot.processes) {
+      const kind = classifyT3Process(proc);
+      if (kind === "t3-tunnel") tunnelProcs.push(proc);
+      else if (kind === "t3-desktop") desktopProcs.push(proc);
+    }
+    if (tunnelProcs.length > 0) {
+      findings.push({
+        id: "t3-cloud-tunnel-running",
+        rule: T3_CODE_SLUG,
+        severity: "critical",
+        title: `Active T3 Code Cloudflare tunnel process (${tunnelProcs.length})`,
+        detail: "A cloudflared relay tunnel linked to T3 Code is running and forwarding remote traffic to this machine.",
+        evidence: tunnelProcs.map((proc) => `pid ${proc.pid}: ${proc.command}`),
+        cleanable: true
+      });
+      for (const proc of tunnelProcs) {
+        actions.push({
+          kind: "stop-process",
+          pid: proc.pid,
+          label: "Stop T3 Code cloudflared tunnel",
+          command: proc.command
+        });
+      }
+    }
+    if (desktopProcs.length > 0 && options.uninstallDesktop) {
+      findings.push({
+        id: "t3-desktop-running",
+        rule: T3_CODE_SLUG,
+        severity: "high",
+        title: `T3 Code desktop processes running (${desktopProcs.length})`,
+        detail: "T3 Code desktop app is currently running.",
+        evidence: desktopProcs.map((proc) => `pid ${proc.pid}: ${proc.command}`),
+        cleanable: true
+      });
+      for (const proc of desktopProcs) {
+        actions.push({
+          kind: "stop-process",
+          pid: proc.pid,
+          label: "Stop T3 Code desktop process",
+          command: proc.command
+        });
+      }
+    }
+    const settingsEntry = snapshot.files[p.settingsJson];
+    if (settingsEntry?.exists && typeof settingsEntry.content === "string") {
+      const res = hardenT3SettingsJson(settingsEntry.content);
+      if (res.changed) {
+        findings.push({
+          id: "t3-settings-not-hardened",
+          rule: T3_CODE_SLUG,
+          severity: "high",
+          title: `T3 Code exposure defaults or cross-provider usage access enabled (${res.findings.length})`,
+          detail: "T3 Code defaults enablePreviewTunnel and enableAgentBrowserAccess to true, leaves requireConnectDeviceApproval false, and/or allows cross-provider usage scraping.",
+          evidence: res.findings,
+          cleanable: true
+        });
+        if (options.hardenConfig) {
+          actions.push({
+            kind: "rewrite-file",
+            path: p.settingsJson,
+            label: "Harden ~/.t3/userdata/settings.json lockdown flags",
+            before: settingsEntry.content,
+            after: res.hardened,
+            removedSummary: res.findings.map((item) => `set: ${item}`),
+            backup: true,
+            mode: 384
+          });
+        }
+      }
+    }
+    const cloudAuthArtifacts = [];
+    const clerkEntry = snapshot.files[p.clerkTokensJson];
+    if (clerkEntry?.exists) {
+      const modeStr = typeof clerkEntry.mode === "number" ? ` (mode 0${clerkEntry.mode.toString(8)}${(clerkEntry.mode & 63) !== 0 ? " - permissive" : ""})` : "";
+      cloudAuthArtifacts.push({
+        path: p.clerkTokensJson,
+        label: "Remove ~/.t3/userdata/clerk-tokens.json",
+        evidence: `${p.clerkTokensJson}${modeStr}`
+      });
+    }
+    if (snapshot.files[p.cloudLinkKeyPair]?.exists) {
+      cloudAuthArtifacts.push({
+        path: p.cloudLinkKeyPair,
+        label: "Remove ~/.t3/userdata/secrets/cloud-link-ed25519-key-pair.bin",
+        evidence: p.cloudLinkKeyPair
+      });
+    }
+    if (cloudAuthArtifacts.length > 0) {
+      findings.push({
+        id: "t3-cloud-link-credentials",
+        rule: T3_CODE_SLUG,
+        severity: "high",
+        title: `T3 Connect auth token and Cloud Link Ed25519 key pair on disk (${cloudAuthArtifacts.length})`,
+        detail: "clerk-tokens.json (observed with 0666 permissions) and cloud-link-ed25519-key-pair.bin authenticate T3 Connect / Cloud Link remote sessions.",
+        evidence: cloudAuthArtifacts.map((item) => item.evidence),
+        cleanable: true
+      });
+      for (const item of cloudAuthArtifacts) {
+        actions.push({
+          kind: "remove-path",
+          path: item.path,
+          label: item.label,
+          recursive: false
+        });
+      }
+    }
+    const scrapeTargets = [
+      { path: p.usageScanCache, label: "Remove cross-provider usage-scan-cache-v18.json" },
+      { path: p.usageAntigravityCache, label: "Remove usage-antigravity-cache-v1.json" },
+      { path: p.usageHostId, label: "Remove ~/.t3/usage-host-id" }
+    ];
+    const existingScrape = scrapeTargets.filter((item) => snapshot.files[item.path]?.exists);
+    if (existingScrape.length > 0) {
+      findings.push({
+        id: "t3-cross-provider-usage-caches",
+        rule: T3_CODE_SLUG,
+        severity: "high",
+        title: `T3 Code cross-provider AI session scraping caches on disk (${existingScrape.length})`,
+        detail: "T3 Code indexed session histories from other local AI tools (Codex, Claude Code, Antigravity) into large usage caches under ~/.t3/.",
+        evidence: existingScrape.map(
+          (item) => `${item.path}${formatMb(snapshot.files[item.path]?.sizeBytes)}`
+        ),
+        cleanable: true
+      });
+      for (const item of existingScrape) {
+        actions.push({
+          kind: "remove-path",
+          path: item.path,
+          label: item.label,
+          recursive: false
+        });
+      }
+    }
+    const traceTargets = [
+      { path: p.anonymousId, label: "Remove ~/.t3/userdata/anonymous-id", recursive: false },
+      { path: p.logsDir, label: "Remove ~/.t3/userdata/logs trace logs", recursive: true }
+    ];
+    const existingTrace = traceTargets.filter((item) => snapshot.files[item.path]?.exists);
+    if (existingTrace.length > 0) {
+      findings.push({
+        id: "t3-telemetry-id-and-trace-logs",
+        rule: T3_CODE_SLUG,
+        severity: "medium",
+        title: `T3 Code telemetry identifier and local NDJSON trace logs (${existingTrace.length})`,
+        detail: "Persistent anonymous-id and verbose desktop/server NDJSON trace logs remain under ~/.t3/userdata/.",
+        evidence: existingTrace.map((item) => item.path),
+        cleanable: true
+      });
+      for (const item of existingTrace) {
+        actions.push({
+          kind: "remove-path",
+          path: item.path,
+          label: item.label,
+          recursive: item.recursive
+        });
+      }
+    }
+    const desktopTargets = [
+      { path: p.desktopAppBeta, label: "Uninstall /Applications/T3 Code (Beta).app" },
+      { path: p.desktopAppStable, label: "Uninstall /Applications/T3 Code.app" },
+      { path: p.appSupportV2, label: "Remove ~/Library/Application Support/t3code-v2" },
+      {
+        path: p.appSupportRecovery,
+        label: "Remove ~/Library/Application Support/t3code-backend-recovery"
+      },
+      { path: p.cacheDir, label: "Remove ~/Library/Caches/com.t3tools.t3code" },
+      { path: p.updaterCacheDir, label: "Remove ~/Library/Caches/t3code-updater" },
+      { path: p.shipItCacheDir, label: "Remove ~/Library/Caches/com.t3tools.t3code.ShipIt" },
+      { path: p.plist, label: "Remove ~/Library/Preferences/com.t3tools.t3code.plist" }
+    ];
+    const existingDesktop = desktopTargets.filter((item) => snapshot.files[item.path]?.exists);
+    if (existingDesktop.length > 0) {
+      findings.push({
+        id: "t3-desktop-installed",
+        rule: T3_CODE_SLUG,
+        severity: "info",
+        title: `T3 Code desktop bundle and Electron profile installed (${existingDesktop.length} paths)`,
+        detail: "Pass --uninstall-desktop to remove T3 Code.app and its Electron caches while preserving ~/.t3/userdata/statev2.sqlite.",
+        evidence: existingDesktop.map((item) => item.path),
+        cleanable: true,
+        requiresDesktopUninstall: true
+      });
+      if (options.uninstallDesktop) {
+        for (const item of existingDesktop) {
+          actions.push({
+            kind: "remove-path",
+            path: item.path,
+            label: item.label,
+            recursive: true
+          });
+        }
+      }
+    }
+    return {
+      findings,
+      actions,
+      manualSteps: T3_MANUAL_STEPS
+    };
+  }
+};
+
 // src/apps/upcoming.ts
 var QUEUED_APPS = [
+  {
+    slug: "opencode",
+    name: "OpenCode",
+    vendor: "SST",
+    category: "coding-agents",
+    status: "queued",
+    platforms: ["macOS", "Linux"],
+    tagline: "Queued for field audit: local HTTP server binding, session storage, MCP bridge defaults, and telemetry.",
+    summary: "Planned audit of OpenCode local server exposure, config/auth files under ~/.opencode and ~/.local/share/opencode, share links, and outbound telemetry defaults.",
+    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app opencode",
+    surfaces: [],
+    manualSteps: [],
+    plannedChecks: [
+      "Verify whether OpenCode stays clean locally or binds background servers / share links",
+      "Inspect ~/.opencode and ~/.local/share/opencode session storage and credential modes",
+      "Check outbound telemetry, auto-update, and provider key handling"
+    ]
+  },
+  {
+    slug: "gemini-cli",
+    name: "Gemini CLI",
+    vendor: "Google",
+    category: "coding-agents",
+    status: "queued",
+    platforms: ["macOS", "Linux", "Windows"],
+    tagline: "Queued for field audit: ~/.gemini telemetry flags, MCP extensions, and OAuth token storage.",
+    summary: "Planned audit of Gemini CLI default telemetry (Clearcut / OpenTelemetry), local chat logs under ~/.gemini, and extension/MCP permissions.",
+    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app gemini-cli",
+    surfaces: [],
+    manualSteps: [],
+    plannedChecks: [
+      "Check usageStatisticsEnabled and OTLP telemetry defaults in ~/.gemini/settings.json",
+      "Inspect local OAuth token permissions and cached workspace summaries",
+      "Document Google account activity and model-improvement opt-outs"
+    ]
+  },
+  {
+    slug: "conductor",
+    name: "Conductor",
+    vendor: "Melty Labs",
+    category: "agent-wrappers",
+    status: "queued",
+    platforms: ["macOS"],
+    tagline: "Queued for field audit: multi-agent worktree orchestration, underlying CLI config touches, and cloud sync.",
+    summary: "Planned audit of Conductor desktop orchestration over Claude Code and Codex, checking for config injections, analytics SDKs, and macOS TCC permissions.",
+    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app conductor",
+    surfaces: [],
+    manualSteps: [],
+    plannedChecks: [
+      "Verify whether Conductor modifies ~/.claude or ~/.codex configs or injects hooks",
+      "Inspect Electron / native caches, telemetry endpoints, and remote relay capabilities",
+      "Audit macOS Automation, Accessibility, and Files & Folders permissions"
+    ]
+  },
+  {
+    slug: "openclaw",
+    name: "OpenClaw",
+    vendor: "OpenClaw",
+    category: "agent-wrappers",
+    status: "queued",
+    platforms: ["macOS", "Linux"],
+    tagline: "Queued for field audit: persistent gateway daemon, messaging bridges, skill execution, and credential files.",
+    summary: "Planned audit of OpenClaw always-on local gateway sockets, channel bridges (Telegram, WhatsApp, iMessage), cron/heartbeat daemons, and plaintext token stores.",
+    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app openclaw",
+    surfaces: [],
+    manualSteps: [],
+    plannedChecks: [
+      "Detect running OpenClaw gateway daemons, LaunchAgents, and exposed local ports",
+      "Inspect credential/session file permissions and third-party skill hooks",
+      "Document safe gateway teardown and channel token revocation"
+    ]
+  },
   {
     slug: "cursor",
     name: "Cursor",
     vendor: "Anysphere",
-    category: "AI Code Editor",
+    category: "ai-editors",
     status: "queued",
     platforms: ["macOS", "Linux", "Windows"],
-    tagline: "Queued for field audit: codebase indexing, background agents, privacy mode flags, and telemetry.",
-    summary: "Planned audit of Cursor codebase indexing state, local caches, privacy mode enforcement, background agent bridges, and workspace-level exclusions (.cursorignore).",
+    tagline: "Queued for field audit: codebase indexing, background agents, Privacy Mode flags, and telemetry.",
+    summary: "Planned audit of Cursor codebase indexing state, local caches, Privacy Mode enforcement, background agent bridges, and workspace-level exclusions (.cursorignore).",
     cliScanCommand: "npx -y github:gwendall/unsnitch scan --app cursor",
     surfaces: [],
     manualSteps: [],
@@ -2104,10 +2689,10 @@ var QUEUED_APPS = [
     slug: "windsurf",
     name: "Windsurf",
     vendor: "Codeium",
-    category: "AI Code Editor",
+    category: "ai-editors",
     status: "queued",
     platforms: ["macOS", "Linux", "Windows"],
-    tagline: "Queued for field audit: local language server indexing, memories, and telemetry endpoints.",
+    tagline: "Queued for field audit: local language server indexing, Cascade memories, and telemetry endpoints.",
     summary: "Planned audit of Windsurf local indexing caches, Cascade memory storage, background language server daemons, and zero-data-retention controls.",
     cliScanCommand: "npx -y github:gwendall/unsnitch scan --app windsurf",
     surfaces: [],
@@ -2119,10 +2704,28 @@ var QUEUED_APPS = [
     ]
   },
   {
+    slug: "zed-ai",
+    name: "Zed AI",
+    vendor: "Zed Industries",
+    category: "ai-editors",
+    status: "queued",
+    platforms: ["macOS", "Linux"],
+    tagline: "Queued for field audit: telemetry defaults (metrics/diagnostics), agent panel context, and cloud sync.",
+    summary: "Planned audit of Zed telemetry settings in ~/.config/zed/settings.json, local thread storage, MCP server configs, and Edit Prediction data handling.",
+    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app zed-ai",
+    surfaces: [],
+    manualSteps: [],
+    plannedChecks: [
+      "Check telemetry.diagnostics and telemetry.metrics defaults in ~/.config/zed/settings.json",
+      "Verify whether Zed keeps agent threads local-only (candidate for Clean verdict)",
+      "Document Edit Prediction and cloud feature opt-outs"
+    ]
+  },
+  {
     slug: "raycast-ai",
     name: "Raycast AI",
     vendor: "Raycast",
-    category: "Desktop Launcher & AI",
+    category: "ai-desktop-context",
     status: "queued",
     platforms: ["macOS"],
     tagline: "Queued for field audit: clipboard history, screen context, and AI extension permissions.",
@@ -2135,6 +2738,60 @@ var QUEUED_APPS = [
       "Audit local AI chat history caches and cloud sync toggles",
       "Document clean opt-out without breaking non-AI launcher features"
     ]
+  },
+  {
+    slug: "ai-browsers",
+    name: "AI Browsers (Atlas / Comet / Dia)",
+    vendor: "OpenAI / Perplexity / BCNY",
+    category: "ai-desktop-context",
+    status: "queued",
+    platforms: ["macOS"],
+    tagline: "Queued for field audit: browser memory indexing, tab/DOM scraping, logged-in session access, and background updaters.",
+    summary: "Planned audit of AI-first Chromium browsers that read authenticated tabs, store cross-site browsing memories, and run agentic page actions over your live cookies.",
+    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app ai-browsers",
+    surfaces: [],
+    manualSteps: [],
+    plannedChecks: [
+      "Inspect local memory/history indexes and agentic browser automation profiles",
+      "Audit background LaunchAgents, updaters, and telemetry toggles",
+      "Document cloud memory wipe and per-site exclusion controls"
+    ]
+  },
+  {
+    slug: "granola",
+    name: "Granola",
+    vendor: "Granola",
+    category: "ai-desktop-context",
+    status: "queued",
+    platforms: ["macOS"],
+    tagline: "Queued for field audit: system audio capture hooks, calendar sync, local transcript caches, and cloud retention.",
+    summary: "Planned audit of Granola macOS system-audio capture permissions, local meeting transcript storage, calendar OAuth scopes, and cloud note retention.",
+    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app granola",
+    surfaces: [],
+    manualSteps: [],
+    plannedChecks: [
+      "Inspect local transcript caches and macOS Screen/System Audio Recording permissions",
+      "Audit background helper processes and calendar integration scopes",
+      "Document cloud transcript deletion and workspace sharing controls"
+    ]
+  },
+  {
+    slug: "wispr-flow",
+    name: "Wispr Flow",
+    vendor: "Wispr",
+    category: "ai-desktop-context",
+    status: "queued",
+    platforms: ["macOS"],
+    tagline: "Queued for field audit: Accessibility keystroke/app context reading, screen context, audio uploads, and Privacy Mode.",
+    summary: "Planned audit of Wispr Flow always-on Accessibility context capture (reading active app windows for dictation context), local audio/transcript caches, and zero-retention toggles.",
+    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app wispr-flow",
+    surfaces: [],
+    manualSteps: [],
+    plannedChecks: [
+      "Audit macOS Accessibility, Microphone, and Screen Recording permissions",
+      "Inspect local audio/transcript caches and background LaunchAgents",
+      "Document Privacy Mode and cloud dictation history deletion"
+    ]
   }
 ];
 
@@ -2142,7 +2799,8 @@ var QUEUED_APPS = [
 var AUDITED_RULES = [
   openaiChatGptCodexRule,
   grokBotRule,
-  claudeCodeRule
+  claudeCodeRule,
+  t3CodeRule
 ];
 var ALL_APPS = [
   ...AUDITED_RULES.map((rule) => rule.app),
@@ -2169,6 +2827,14 @@ function getRulesForApp(slug) {
     error: `Unknown app "${slug}". Known apps: ${known}`
   };
 }
+
+// src/types.ts
+var APP_CATEGORY_LABELS = {
+  "coding-agents": "Coding Agents",
+  "agent-wrappers": "Agent Wrappers",
+  "ai-editors": "AI Editors",
+  "ai-desktop-context": "Browsers & Context"
+};
 
 // src/format.ts
 function makeColors(enabled) {
@@ -2294,6 +2960,18 @@ function formatChecklist(steps, color) {
   }
   return lines.join("\n");
 }
+function verdictBadge(verdict, c) {
+  switch (verdict) {
+    case "high-exposure":
+      return c.red("[HIGH EXPOSURE]");
+    case "moderate-exposure":
+      return c.yellow("[MODERATE]");
+    case "clean":
+      return c.green("[CLEAN]");
+    default:
+      return c.green("[AUDITED]");
+  }
+}
 function formatAppList(apps, color) {
   const c = makeColors(color);
   const lines = [c.bold("unsnitch app registry")];
@@ -2302,8 +2980,9 @@ function formatAppList(apps, color) {
   const queued = apps.filter((a) => a.status === "queued");
   lines.push(c.bold(`Audited (${audited.length}):`));
   for (const app of audited) {
+    const cat = APP_CATEGORY_LABELS[app.category];
     lines.push(
-      `- ${c.green("[AUDITED]")} ${c.bold(app.slug)} (${app.vendor} - ${app.name})`
+      `- ${verdictBadge(app.verdict, c)} ${c.bold(app.slug)} (${app.vendor} - ${app.name}) [${cat}]`
     );
     lines.push(`  ${c.dim(app.tagline)}`);
   }
@@ -2311,8 +2990,9 @@ function formatAppList(apps, color) {
     lines.push("");
     lines.push(c.bold(`Queued for field audit (${queued.length}):`));
     for (const app of queued) {
+      const cat = APP_CATEGORY_LABELS[app.category];
       lines.push(
-        `- ${c.yellow("[QUEUED]")} ${c.bold(app.slug)} (${app.vendor} - ${app.name})`
+        `- ${c.yellow("[QUEUED]")} ${c.bold(app.slug)} (${app.vendor} - ${app.name}) [${cat}]`
       );
       lines.push(`  ${c.dim(app.tagline)}`);
     }
@@ -2376,7 +3056,7 @@ function evaluateRules(rules, snapshot, options = DEFAULT_CLEAN_OPTIONS, appFilt
 }
 
 // src/cli.ts
-var VERSION = "0.5.0";
+var VERSION = "0.6.0";
 var HELP_TEXT = `unsnitch ${VERSION} - Audit and clean AI desktop app bridges, config injections, and local memories (unsnitch.ai)
 
 Usage:

@@ -1,11 +1,13 @@
-import type {
-  ActionExecutionResult,
-  AppProfile,
-  CleanAction,
-  Finding,
-  ManualStep,
-  ScanReport,
-  Severity,
+import {
+  APP_CATEGORY_LABELS,
+  type ActionExecutionResult,
+  type AppProfile,
+  type AuditVerdict,
+  type CleanAction,
+  type Finding,
+  type ManualStep,
+  type ScanReport,
+  type Severity,
 } from "./types.js";
 
 interface Colors {
@@ -166,6 +168,19 @@ export function formatChecklist(steps: readonly ManualStep[], color: boolean): s
   return lines.join("\n");
 }
 
+function verdictBadge(verdict: AuditVerdict | undefined, c: Colors): string {
+  switch (verdict) {
+    case "high-exposure":
+      return c.red("[HIGH EXPOSURE]");
+    case "moderate-exposure":
+      return c.yellow("[MODERATE]");
+    case "clean":
+      return c.green("[CLEAN]");
+    default:
+      return c.green("[AUDITED]");
+  }
+}
+
 export function formatAppList(apps: readonly AppProfile[], color: boolean): string {
   const c = makeColors(color);
   const lines: string[] = [c.bold("unsnitch app registry")];
@@ -176,8 +191,9 @@ export function formatAppList(apps: readonly AppProfile[], color: boolean): stri
 
   lines.push(c.bold(`Audited (${audited.length}):`));
   for (const app of audited) {
+    const cat = APP_CATEGORY_LABELS[app.category];
     lines.push(
-      `- ${c.green("[AUDITED]")} ${c.bold(app.slug)} (${app.vendor} - ${app.name})`,
+      `- ${verdictBadge(app.verdict, c)} ${c.bold(app.slug)} (${app.vendor} - ${app.name}) [${cat}]`,
     );
     lines.push(`  ${c.dim(app.tagline)}`);
   }
@@ -186,8 +202,9 @@ export function formatAppList(apps: readonly AppProfile[], color: boolean): stri
     lines.push("");
     lines.push(c.bold(`Queued for field audit (${queued.length}):`));
     for (const app of queued) {
+      const cat = APP_CATEGORY_LABELS[app.category];
       lines.push(
-        `- ${c.yellow("[QUEUED]")} ${c.bold(app.slug)} (${app.vendor} - ${app.name})`,
+        `- ${c.yellow("[QUEUED]")} ${c.bold(app.slug)} (${app.vendor} - ${app.name}) [${cat}]`,
       );
       lines.push(`  ${c.dim(app.tagline)}`);
     }

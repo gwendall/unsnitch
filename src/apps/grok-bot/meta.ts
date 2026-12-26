@@ -51,8 +51,9 @@ export const grokBotProfile: AppProfile = {
   slug: GROK_BOT_SLUG,
   name: "Grok Bot Desktop",
   vendor: "xAI",
-  category: "Desktop AI & Computer-Use Agent",
+  category: "coding-agents",
   status: "audited",
+  verdict: "high-exposure",
   platforms: ["macOS"],
   verifiedDate: "2026-12-25",
   tagline:

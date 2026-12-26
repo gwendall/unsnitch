@@ -35,15 +35,16 @@ export default function HomePage() {
     <div className="mx-auto max-w-5xl px-4 sm:px-6">
       <section className="border-b border-[#e5e5e5] py-16 sm:py-24">
         <p className="font-mono text-sm text-[#525252]">
-          Open-source privacy audit for developer AI tools
+          Open-source privacy registry for AI-first software
         </p>
         <h1 className="mt-4 text-balance text-4xl font-semibold tracking-tight text-[#0a0a0a] sm:text-5xl">
           See what your AI tools touch. Cut the bridges.
         </h1>
         <p className="mt-6 max-w-prose text-pretty text-base leading-relaxed text-[#525252]">
-          Modern AI desktop apps share config folders with your CLIs, open persistent cloud
-          exec-servers, inject hooks, and ship default-on telemetry. unsnitch audits your machine
-          offline and cleans them surgically in one command - directly from a URL, no npm needed.
+          AI coding agents, agent wrappers, editors, and desktop assistants share config folders,
+          open cloud tunnels, scrape sibling session logs, and ship default-on telemetry. unsnitch
+          audits your machine offline and hardens them in one command - straight from a URL, no
+          npm needed.
         </p>
 
         <div className="mt-8">
@@ -70,9 +71,9 @@ export default function HomePage() {
               Application registry
             </h2>
             <p className="mt-2 max-w-prose text-pretty text-base text-[#525252]">
-              Every module is compartmented by app and only ships automated rules after hands-on
-              verification on a real machine. Currently {auditedCount} audited,{" "}
-              {APPS.length - auditedCount} queued.
+              Every app is field-audited on a live machine before getting a verdict (High exposure,
+              Moderate, or Clean). Currently {auditedCount} audited,{" "}
+              {APPS.length - auditedCount} queued across 4 AI-first categories.
             </p>
           </div>
           <a

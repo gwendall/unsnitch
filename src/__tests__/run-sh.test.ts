@@ -9,6 +9,7 @@ test("web/public/run.sh verifies SHA-256 across consecutive runs and cleans temp
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "unsnitch-runsh-test-"));
   const runSh = path.resolve("web/public/run.sh");
   const bundleUrl = `file://${path.resolve("bin/unsnitch.mjs")}`;
+  const pkg = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8")) as { version: string };
 
   try {
     for (let i = 0; i < 2; i += 1) {
@@ -21,7 +22,7 @@ test("web/public/run.sh verifies SHA-256 across consecutive runs and cleans temp
         },
       });
       assert.equal(res.status, 0, res.stderr);
-      assert.equal(res.stdout.trim(), "0.5.0");
+      assert.equal(res.stdout.trim(), pkg.version);
     }
 
     // Tampered sha256 must fail loudly and still clean up temp dir.

@@ -1,5 +1,18 @@
 export type Severity = "critical" | "high" | "medium" | "info";
 export type AppStatus = "audited" | "queued";
+export type AppCategory =
+  | "coding-agents"
+  | "agent-wrappers"
+  | "ai-editors"
+  | "ai-desktop-context";
+export type AuditVerdict = "high-exposure" | "moderate-exposure" | "clean";
+
+export const APP_CATEGORY_LABELS: Readonly<Record<AppCategory, string>> = {
+  "coding-agents": "Coding Agents",
+  "agent-wrappers": "Agent Wrappers",
+  "ai-editors": "AI Editors",
+  "ai-desktop-context": "Browsers & Context",
+};
 
 export interface ProcessEntry {
   readonly pid: number;
@@ -11,6 +24,7 @@ export interface FileEntry {
   readonly exists: boolean;
   readonly isDirectory: boolean;
   readonly sizeBytes?: number;
+  readonly mode?: number;
   readonly content?: string;
 }
 
@@ -91,8 +105,9 @@ export interface AppProfile {
   readonly slug: string;
   readonly name: string;
   readonly vendor: string;
-  readonly category: string;
+  readonly category: AppCategory;
   readonly status: AppStatus;
+  readonly verdict?: AuditVerdict;
   readonly platforms: readonly string[];
   readonly verifiedDate?: string;
   readonly tagline: string;

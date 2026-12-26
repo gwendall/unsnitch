@@ -52,6 +52,7 @@ function inspectFile(targetPath: string, readContent: boolean): FileEntry {
       exists: true,
       isDirectory: false,
       sizeBytes: stat.size,
+      mode: stat.mode & 0o777,
       ...(content !== undefined ? { content } : {}),
     };
   } catch {

@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { APPS, getApp } from "@/data/catalog";
+import { APP_CATEGORY_LABELS, APPS, getApp } from "@/data/catalog";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -17,8 +17,35 @@ export default async function AppOpenGraphImage({
   const app = getApp(slug);
 
   const title = app ? app.name : "unsnitch";
-  const vendor = app ? `${app.vendor} / ${app.platforms.join(", ")}` : "unsnitch.ai";
-  const status = app?.status === "audited" ? "AUDITED" : "QUEUED";
+  const vendor = app
+    ? `${app.vendor} / ${APP_CATEGORY_LABELS[app.category]} / ${app.platforms.join(", ")}`
+    : "unsnitch.ai";
+  const isAudited = app?.status === "audited";
+  const status = !isAudited
+    ? "QUEUED"
+    : app?.verdict === "high-exposure"
+      ? "HIGH EXPOSURE"
+      : app?.verdict === "moderate-exposure"
+        ? "MODERATE"
+        : app?.verdict === "clean"
+          ? "CLEAN"
+          : "AUDITED";
+  const badgeBg =
+    status === "HIGH EXPOSURE"
+      ? "#fef2f2"
+      : status === "MODERATE"
+        ? "#fefce8"
+        : status === "CLEAN" || status === "AUDITED"
+          ? "#f0fdf4"
+          : "#f5f5f5";
+  const badgeColor =
+    status === "HIGH EXPOSURE"
+      ? "#991b1b"
+      : status === "MODERATE"
+        ? "#854d0e"
+        : status === "CLEAN" || status === "AUDITED"
+          ? "#166534"
+          : "#525252";
   const tagline = app?.tagline ?? "Audit and clean AI desktop bridges on your machine.";
   const cmd = app?.cliScanCommand ?? "curl -fsSL https://unsnitch.ai/run.sh | sh";
 
@@ -49,8 +76,8 @@ export default async function AppOpenGraphImage({
           <span style={{ fontWeight: 700 }}>unsnitch.ai</span>
           <span
             style={{
-              backgroundColor: status === "AUDITED" ? "#f0fdf4" : "#f5f5f5",
-              color: status === "AUDITED" ? "#166534" : "#525252",
+              backgroundColor: badgeBg,
+              color: badgeColor,
               border: "1px solid #d4d4d4",
               borderRadius: 8,
               padding: "6px 16px",

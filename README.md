@@ -64,16 +64,16 @@ Why we built `unsnitch` (observed on macOS, December 2026):
 
 ## Modular per-app architecture
 
-Every application lives in its own compartment under `src/apps/<slug>/`:
+Every application lives in its own compartment under `src/apps/<slug>/` across 4 AI-first categories (`coding-agents`, `agent-wrappers`, `ai-editors`, `ai-desktop-context`):
 
 ```text
 src/apps/
   index.ts                   # Central registry powering both CLI and unsnitch.ai
-  upcoming.ts                # Queued apps awaiting live field audits
-  openai-chatgpt-codex/
-    meta.ts                  # Verified public dossier, case study, and manual steps
-    paths.ts                 # Filesystem paths inspected for this app
-    rule.ts                  # Pure scanner + cleaner logic
+  upcoming.ts                # Queued AI-first apps awaiting live field audits
+  openai-chatgpt-codex/      # Audited (High exposure) - ChatGPT Desktop / Skydive / Codex
+  grok-bot/                  # Audited (High exposure) - Grok Bot Desktop
+  claude-code/               # Audited (High exposure) - Claude Code & Claude Desktop
+  t3-code/                   # Audited (High exposure) - T3 Code (Beta)
 ```
 
 `npm run build:bundle` builds the unminified single-file bundle (`bin/unsnitch.mjs` and `web/public/unsnitch.mjs`), and `npm run sync:catalog` exports `src/apps/` to `web/src/data/catalog.generated.json`. Both are drift-checked in CI.

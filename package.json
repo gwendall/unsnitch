@@ -1,7 +1,7 @@
 {
   "name": "unsnitch",
-  "version": "0.5.0",
-  "description": "Audit and clean AI desktop app bridges, config injections, and local memories on macOS (ChatGPT Desktop, Skydive, Codex, Skysight).",
+  "version": "0.6.0",
+  "description": "Audit and clean AI desktop bridges, agent wrappers, config injections, and local memories on macOS and Linux.",
   "type": "module",
   "license": "MIT",
   "homepage": "https://unsnitch.ai",

@@ -24,18 +24,28 @@ test("app catalog exposes audited OpenAI rule and queued apps with unique slugs"
 
   const claude = getAppBySlug("claude-code");
   assert.equal(claude?.status, "audited");
+  assert.equal(claude?.category, "coding-agents");
+  assert.equal(claude?.verdict, "high-exposure");
   assert.ok((claude?.surfaces.length ?? 0) >= 4);
+
+  const t3 = getAppBySlug("t3-code");
+  assert.equal(t3?.status, "audited");
+  assert.equal(t3?.category, "agent-wrappers");
+  assert.equal(t3?.verdict, "high-exposure");
+  assert.ok((t3?.surfaces.length ?? 0) >= 4);
 
   const cursor = getAppBySlug("cursor");
   assert.equal(cursor?.status, "queued");
+  assert.equal(cursor?.category, "ai-editors");
   assert.equal(cursor?.surfaces.length, 0);
 });
 
 test("getRulesForApp filters audited rules and reports queued or unknown slugs cleanly", () => {
-  assert.equal(getRulesForApp().rules.length, 3);
+  assert.equal(getRulesForApp().rules.length, 4);
   assert.equal(getRulesForApp("openai-chatgpt-codex").rules.length, 1);
   assert.equal(getRulesForApp("grok-bot").rules.length, 1);
   assert.equal(getRulesForApp("claude-code").rules.length, 1);
+  assert.equal(getRulesForApp("t3-code").rules.length, 1);
 
   const queued = getRulesForApp("cursor");
   assert.equal(queued.rules.length, 0);

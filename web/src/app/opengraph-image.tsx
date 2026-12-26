@@ -50,7 +50,7 @@ export default function OpenGraphImage() {
           </div>
           <div style={{ fontSize: 30, color: "#525252", lineHeight: 1.4 }}>
             Offline, zero-dependency CLI &amp; field audit registry for ChatGPT Desktop, Grok Bot,
-            Claude Code, and more.
+            Claude Code, T3 Code, and AI-first desktop tools.
           </div>
         </div>
 

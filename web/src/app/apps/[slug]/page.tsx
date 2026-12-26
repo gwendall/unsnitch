@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { SeverityBadge, StatusBadge } from "@/components/badges";
 import { CaseStudySection } from "@/components/case-study";
 import { CommandCopy } from "@/components/command-copy";
-import { APPS, getApp } from "@/data/catalog";
+import { APP_CATEGORY_LABELS, APPS, getApp } from "@/data/catalog";
 
 interface PageProps {
   readonly params: Promise<{ readonly slug: string }>;
@@ -46,7 +46,9 @@ export default async function AppDossierPage({ params }: PageProps) {
 
       <header className="mt-6 border-b border-[#e5e5e5] pb-10">
         <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge status={app.status} />
+          <StatusBadge status={app.status} verdict={app.verdict} />
+          <span className="font-mono text-sm text-[#525252]">{APP_CATEGORY_LABELS[app.category]}</span>
+          <span className="text-sm text-[#a3a3a3]">/</span>
           <span className="font-mono text-sm text-[#525252]">{app.vendor}</span>
           <span className="text-sm text-[#a3a3a3]">/</span>
           <span className="font-mono text-sm text-[#525252]">{app.platforms.join(", ")}</span>

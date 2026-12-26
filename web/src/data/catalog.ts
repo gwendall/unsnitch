@@ -2,6 +2,26 @@ import rawCatalog from "./catalog.generated.json";
 
 export type Severity = "critical" | "high" | "medium" | "info";
 export type AppStatus = "audited" | "queued";
+export type AppCategory =
+  | "coding-agents"
+  | "agent-wrappers"
+  | "ai-editors"
+  | "ai-desktop-context";
+export type AuditVerdict = "high-exposure" | "moderate-exposure" | "clean";
+
+export const APP_CATEGORIES: readonly { readonly id: AppCategory; readonly label: string }[] = [
+  { id: "coding-agents", label: "Coding Agents" },
+  { id: "agent-wrappers", label: "Agent Wrappers" },
+  { id: "ai-editors", label: "AI Editors" },
+  { id: "ai-desktop-context", label: "Browsers & Context" },
+];
+
+export const APP_CATEGORY_LABELS: Readonly<Record<AppCategory, string>> = {
+  "coding-agents": "Coding Agents",
+  "agent-wrappers": "Agent Wrappers",
+  "ai-editors": "AI Editors",
+  "ai-desktop-context": "Browsers & Context",
+};
 
 export interface ManualStep {
   readonly category: "macos" | "cloud";
@@ -37,8 +57,9 @@ export interface AppProfile {
   readonly slug: string;
   readonly name: string;
   readonly vendor: string;
-  readonly category: string;
+  readonly category: AppCategory;
   readonly status: AppStatus;
+  readonly verdict?: AuditVerdict;
   readonly platforms: readonly string[];
   readonly verifiedDate?: string;
   readonly tagline: string;
