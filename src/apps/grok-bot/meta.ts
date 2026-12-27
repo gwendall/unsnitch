@@ -54,6 +54,8 @@ export const grokBotProfile: AppProfile = {
   category: "coding-agents",
   status: "audited",
   verdict: "high-exposure",
+  grade: "F",
+  hardenedGrade: "B",
   platforms: ["macOS"],
   verifiedDate: "2026-12-25",
   tagline:

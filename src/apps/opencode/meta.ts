@@ -31,6 +31,7 @@ export const opencodeProfile: AppProfile = {
   category: "coding-agents",
   status: "audited",
   verdict: "clean",
+  grade: "A",
   platforms: ["macOS", "Linux"],
   verifiedDate: "2026-12-27",
   tagline:

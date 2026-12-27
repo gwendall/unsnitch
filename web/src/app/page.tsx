@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { AppDirectory } from "@/components/app-directory";
+import { GradeBadge } from "@/components/badges";
 import { CommandCopy } from "@/components/command-copy";
 import { RunSwitcher } from "@/components/run-switcher";
 import { TerminalDemo } from "@/components/terminal-demo";
-import { APPS } from "@/data/catalog";
+import { APPS, PRIVACY_GRADE_RUBRIC } from "@/data/catalog";
 
 const GUARANTEES: readonly { readonly title: string; readonly detail: string }[] = [
   {
@@ -71,8 +72,8 @@ export default function HomePage() {
               Application registry
             </h2>
             <p className="mt-2 max-w-prose text-pretty text-base text-[#525252]">
-              Every app is field-audited on a live machine before getting a verdict (High exposure,
-              Moderate, or Clean). Currently {auditedCount} audited,{" "}
+              Every app is field-audited on a live machine and graded A to F on its default
+              installation posture. Currently {auditedCount} audited,{" "}
               {APPS.length - auditedCount} queued across 4 AI-first categories.
             </p>
           </div>
@@ -88,6 +89,33 @@ export default function HomePage() {
 
         <div className="mt-8">
           <AppDirectory apps={APPS} />
+        </div>
+
+        <div id="rubric" className="mt-12 rounded-lg border border-[#e5e5e5] bg-[#ffffff]">
+          <div className="border-b border-[#e5e5e5] bg-[#fafafa] px-5 py-3.5">
+            <h3 className="text-sm font-semibold text-[#0a0a0a]">
+              Public grading rubric (default install posture)
+            </h3>
+            <p className="mt-0.5 text-xs text-[#525252]">
+              Grades reflect out-of-the-box local behavior observed on a real machine, never
+              marketing claims. Each dossier also notes the grade after running unsnitch clean.
+            </p>
+          </div>
+          <dl className="divide-y divide-[#e5e5e5]">
+            {PRIVACY_GRADE_RUBRIC.map((item) => (
+              <div
+                key={item.grade}
+                className="grid grid-cols-1 gap-2 px-5 py-3 sm:grid-cols-12 sm:items-center sm:gap-4"
+              >
+                <dt className="sm:col-span-3">
+                  <GradeBadge grade={item.grade} />
+                </dt>
+                <dd className="text-sm leading-relaxed text-[#525252] sm:col-span-9">
+                  {item.criteria}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
 

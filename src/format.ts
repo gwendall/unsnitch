@@ -1,11 +1,12 @@
 import {
   APP_CATEGORY_LABELS,
+  PRIVACY_GRADE_LABELS,
   type ActionExecutionResult,
   type AppProfile,
-  type AuditVerdict,
   type CleanAction,
   type Finding,
   type ManualStep,
+  type PrivacyGrade,
   type ScanReport,
   type Severity,
 } from "./types.js";
@@ -168,16 +169,18 @@ export function formatChecklist(steps: readonly ManualStep[], color: boolean): s
   return lines.join("\n");
 }
 
-function verdictBadge(verdict: AuditVerdict | undefined, c: Colors): string {
-  switch (verdict) {
-    case "high-exposure":
-      return c.red("[HIGH EXPOSURE]");
-    case "moderate-exposure":
-      return c.yellow("[MODERATE]");
-    case "clean":
-      return c.green("[CLEAN]");
-    default:
-      return c.green("[AUDITED]");
+function gradeBadge(grade: PrivacyGrade | undefined, c: Colors): string {
+  if (!grade) return c.green("[AUDITED]");
+  const label = `[${grade} ${PRIVACY_GRADE_LABELS[grade].toUpperCase()}]`;
+  switch (grade) {
+    case "A":
+    case "B":
+      return c.green(label);
+    case "C":
+      return c.yellow(label);
+    case "D":
+    case "F":
+      return c.red(label);
   }
 }
 
@@ -192,8 +195,9 @@ export function formatAppList(apps: readonly AppProfile[], color: boolean): stri
   lines.push(c.bold(`Audited (${audited.length}):`));
   for (const app of audited) {
     const cat = APP_CATEGORY_LABELS[app.category];
+    const cleanNote = app.hardenedGrade ? ` (after clean: ${app.hardenedGrade})` : "";
     lines.push(
-      `- ${verdictBadge(app.verdict, c)} ${c.bold(app.slug)} (${app.vendor} - ${app.name}) [${cat}]`,
+      `- ${gradeBadge(app.grade, c)} ${c.bold(app.slug)} (${app.vendor} - ${app.name}) [${cat}]${cleanNote}`,
     );
     lines.push(`  ${c.dim(app.tagline)}`);
   }

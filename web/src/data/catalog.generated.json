@@ -9,6 +9,8 @@
       "category": "coding-agents",
       "status": "audited",
       "verdict": "high-exposure",
+      "grade": "F",
+      "hardenedGrade": "B",
       "platforms": [
         "macOS"
       ],
@@ -193,6 +195,8 @@
       "category": "coding-agents",
       "status": "audited",
       "verdict": "high-exposure",
+      "grade": "F",
+      "hardenedGrade": "B",
       "platforms": [
         "macOS"
       ],
@@ -340,6 +344,8 @@
       "category": "coding-agents",
       "status": "audited",
       "verdict": "high-exposure",
+      "grade": "D",
+      "hardenedGrade": "A",
       "platforms": [
         "macOS",
         "Linux"
@@ -478,6 +484,8 @@
       "category": "agent-wrappers",
       "status": "audited",
       "verdict": "high-exposure",
+      "grade": "D",
+      "hardenedGrade": "B",
       "platforms": [
         "macOS",
         "Linux",
@@ -619,6 +627,7 @@
       "category": "coding-agents",
       "status": "audited",
       "verdict": "clean",
+      "grade": "A",
       "platforms": [
         "macOS",
         "Linux"

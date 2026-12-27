@@ -107,7 +107,7 @@ export function AppDirectory({ apps }: AppDirectoryProps) {
       <div className="mt-5 overflow-hidden rounded-lg border border-[#e5e5e5] bg-[#ffffff]">
         <div className="hidden grid-cols-12 gap-4 border-b border-[#e5e5e5] bg-[#fafafa] px-5 py-3 text-xs font-medium uppercase tracking-wide text-[#525252] md:grid">
           <div className="col-span-4">Application</div>
-          <div className="col-span-2">Verdict</div>
+          <div className="col-span-2">Grade</div>
           <div className="col-span-4">What we check</div>
           <div className="col-span-2 text-right">Dossier</div>
         </div>
@@ -130,7 +130,11 @@ export function AppDirectory({ apps }: AppDirectoryProps) {
                         {app.name}
                       </span>
                       <span className="md:hidden">
-                        <StatusBadge status={app.status} verdict={app.verdict} />
+                        <StatusBadge
+                          status={app.status}
+                          verdict={app.verdict}
+                          grade={app.grade}
+                        />
                       </span>
                     </div>
                     <div className="mt-0.5 font-mono text-xs text-[#525252]">
@@ -139,7 +143,16 @@ export function AppDirectory({ apps }: AppDirectoryProps) {
                   </div>
 
                   <div className="hidden md:col-span-2 md:block">
-                    <StatusBadge status={app.status} verdict={app.verdict} />
+                    <StatusBadge
+                      status={app.status}
+                      verdict={app.verdict}
+                      grade={app.grade}
+                    />
+                    {app.hardenedGrade ? (
+                      <div className="mt-1 font-mono text-xs text-[#525252]">
+                        After clean: {app.hardenedGrade}
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="text-sm text-[#525252] md:col-span-4">

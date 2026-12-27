@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SeverityBadge, StatusBadge } from "@/components/badges";
+import { GradeBadge, SeverityBadge, StatusBadge } from "@/components/badges";
 import { CaseStudySection } from "@/components/case-study";
 import { CommandCopy } from "@/components/command-copy";
 import { APP_CATEGORY_LABELS, APPS, getApp } from "@/data/catalog";
@@ -46,7 +46,13 @@ export default async function AppDossierPage({ params }: PageProps) {
 
       <header className="mt-6 border-b border-[#e5e5e5] pb-10">
         <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge status={app.status} verdict={app.verdict} />
+          <StatusBadge status={app.status} verdict={app.verdict} grade={app.grade} />
+          {app.hardenedGrade ? (
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs text-[#525252]">
+              <span>After clean:</span>
+              <GradeBadge grade={app.hardenedGrade} showLabel={false} />
+            </span>
+          ) : null}
           <span className="font-mono text-sm text-[#525252]">{APP_CATEGORY_LABELS[app.category]}</span>
           <span className="text-sm text-[#a3a3a3]">/</span>
           <span className="font-mono text-sm text-[#525252]">{app.vendor}</span>

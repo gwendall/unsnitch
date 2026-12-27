@@ -16,28 +16,37 @@ test("app catalog exposes audited OpenAI rule and queued apps with unique slugs"
 
   const openai = getAppBySlug("openai-chatgpt-codex");
   assert.equal(openai?.status, "audited");
+  assert.equal(openai?.grade, "F");
+  assert.equal(openai?.hardenedGrade, "B");
   assert.ok((openai?.surfaces.length ?? 0) >= 4);
 
   const grok = getAppBySlug("grok-bot");
   assert.equal(grok?.status, "audited");
+  assert.equal(grok?.grade, "F");
+  assert.equal(grok?.hardenedGrade, "B");
   assert.ok((grok?.surfaces.length ?? 0) >= 4);
 
   const claude = getAppBySlug("claude-code");
   assert.equal(claude?.status, "audited");
   assert.equal(claude?.category, "coding-agents");
   assert.equal(claude?.verdict, "high-exposure");
+  assert.equal(claude?.grade, "D");
+  assert.equal(claude?.hardenedGrade, "A");
   assert.ok((claude?.surfaces.length ?? 0) >= 4);
 
   const t3 = getAppBySlug("t3-code");
   assert.equal(t3?.status, "audited");
   assert.equal(t3?.category, "agent-wrappers");
   assert.equal(t3?.verdict, "high-exposure");
+  assert.equal(t3?.grade, "D");
+  assert.equal(t3?.hardenedGrade, "B");
   assert.ok((t3?.surfaces.length ?? 0) >= 4);
 
   const opencode = getAppBySlug("opencode");
   assert.equal(opencode?.status, "audited");
   assert.equal(opencode?.category, "coding-agents");
   assert.equal(opencode?.verdict, "clean");
+  assert.equal(opencode?.grade, "A");
   assert.ok((opencode?.surfaces.length ?? 0) >= 3);
 
   const cursor = getAppBySlug("cursor");

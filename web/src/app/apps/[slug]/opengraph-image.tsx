@@ -1,8 +1,24 @@
 import { ImageResponse } from "next/og";
-import { APP_CATEGORY_LABELS, APPS, getApp } from "@/data/catalog";
+import {
+  APP_CATEGORY_LABELS,
+  APPS,
+  PRIVACY_GRADE_LABELS,
+  getApp,
+  type PrivacyGrade,
+} from "@/data/catalog";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
+
+const OG_GRADE_COLORS: Readonly<
+  Record<PrivacyGrade, { readonly bg: string; readonly fg: string; readonly chip: string }>
+> = {
+  A: { bg: "#f0fdf4", fg: "#166534", chip: "#166534" },
+  B: { bg: "#f0fdfa", fg: "#115e59", chip: "#0f766e" },
+  C: { bg: "#fefce8", fg: "#854d0e", chip: "#a16207" },
+  D: { bg: "#fff7ed", fg: "#9a3412", chip: "#c2410c" },
+  F: { bg: "#fef2f2", fg: "#991b1b", chip: "#991b1b" },
+};
 
 export function generateStaticParams() {
   return APPS.map((app) => ({ slug: app.slug }));
@@ -20,32 +36,11 @@ export default async function AppOpenGraphImage({
   const vendor = app
     ? `${app.vendor} / ${APP_CATEGORY_LABELS[app.category]} / ${app.platforms.join(", ")}`
     : "unsnitch.ai";
-  const isAudited = app?.status === "audited";
-  const status = !isAudited
-    ? "QUEUED"
-    : app?.verdict === "high-exposure"
-      ? "HIGH EXPOSURE"
-      : app?.verdict === "moderate-exposure"
-        ? "MODERATE"
-        : app?.verdict === "clean"
-          ? "CLEAN"
-          : "AUDITED";
-  const badgeBg =
-    status === "HIGH EXPOSURE"
-      ? "#fef2f2"
-      : status === "MODERATE"
-        ? "#fefce8"
-        : status === "CLEAN" || status === "AUDITED"
-          ? "#f0fdf4"
-          : "#f5f5f5";
-  const badgeColor =
-    status === "HIGH EXPOSURE"
-      ? "#991b1b"
-      : status === "MODERATE"
-        ? "#854d0e"
-        : status === "CLEAN" || status === "AUDITED"
-          ? "#166534"
-          : "#525252";
+  const grade = app?.grade;
+  const gradeLabel = grade ? PRIVACY_GRADE_LABELS[grade].toUpperCase() : "QUEUED";
+  const colors = grade
+    ? OG_GRADE_COLORS[grade]
+    : { bg: "#f5f5f5", fg: "#525252", chip: "#525252" };
   const tagline = app?.tagline ?? "Audit and clean AI desktop bridges on your machine.";
   const cmd = app?.cliScanCommand ?? "curl -fsSL https://unsnitch.ai/run.sh | sh";
 
@@ -74,19 +69,43 @@ export default async function AppOpenGraphImage({
           }}
         >
           <span style={{ fontWeight: 700 }}>unsnitch.ai</span>
-          <span
-            style={{
-              backgroundColor: badgeBg,
-              color: badgeColor,
-              border: "1px solid #d4d4d4",
-              borderRadius: 8,
-              padding: "6px 16px",
-              fontSize: 22,
-              fontWeight: 700,
-            }}
-          >
-            {status}
-          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            {app?.hardenedGrade ? (
+              <span style={{ fontSize: 20, color: "#525252" }}>
+                after clean: {app.hardenedGrade}
+              </span>
+            ) : null}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                backgroundColor: colors.bg,
+                color: colors.fg,
+                border: "1px solid #d4d4d4",
+                borderRadius: 10,
+                padding: "8px 18px",
+                fontSize: 22,
+                fontWeight: 700,
+              }}
+            >
+              {grade ? (
+                <span
+                  style={{
+                    backgroundColor: colors.chip,
+                    color: "#ffffff",
+                    borderRadius: 6,
+                    padding: "2px 12px",
+                    fontSize: 28,
+                    fontWeight: 700,
+                  }}
+                >
+                  {grade}
+                </span>
+              ) : null}
+              <span>{gradeLabel}</span>
+            </div>
+          </div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>

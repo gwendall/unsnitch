@@ -33,6 +33,8 @@ export const claudeCodeProfile: AppProfile = {
   category: "coding-agents",
   status: "audited",
   verdict: "high-exposure",
+  grade: "D",
+  hardenedGrade: "A",
   platforms: ["macOS", "Linux"],
   verifiedDate: "2026-12-26",
   tagline:

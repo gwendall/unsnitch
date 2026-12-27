@@ -380,6 +380,8 @@ var claudeCodeProfile = {
   category: "coding-agents",
   status: "audited",
   verdict: "high-exposure",
+  grade: "D",
+  hardenedGrade: "A",
   platforms: ["macOS", "Linux"],
   verifiedDate: "2026-12-26",
   tagline: "Ships with 1p telemetry, GrowthBook flags, and error reporting on by default, installs a persistent Chrome native host bridge, and supports local daemon/remote-control sockets.",
@@ -879,6 +881,8 @@ var grokBotProfile = {
   category: "coding-agents",
   status: "audited",
   verdict: "high-exposure",
+  grade: "F",
+  hardenedGrade: "B",
   platforms: ["macOS"],
   verifiedDate: "2026-12-25",
   tagline: "Runs a persistent cloud local-exec gateway daemon, CUGrokBotService Computer Use helper, macOS device tool gates, and WebSocket egress endpoints.",
@@ -1638,6 +1642,8 @@ var openaiChatGptCodexProfile = {
   category: "coding-agents",
   status: "audited",
   verdict: "high-exposure",
+  grade: "F",
+  hardenedGrade: "B",
   platforms: ["macOS"],
   verifiedDate: "2026-12-22",
   tagline: "Shares ~/.codex with Codex CLI, launches a cloud exec-server bridge, injects hooks, and enables Codex CLI computer_use, memory import, and analytics by default.",
@@ -2208,6 +2214,7 @@ var opencodeProfile = {
   category: "coding-agents",
   status: "audited",
   verdict: "clean",
+  grade: "A",
   platforms: ["macOS", "Linux"],
   verifiedDate: "2026-12-27",
   tagline: "Audited clean by default: zero telemetry SDKs, 0600 credential permissions, no hidden daemons, and strictly opt-in OpenTunnel remote access.",
@@ -2571,6 +2578,8 @@ var t3CodeProfile = {
   category: "agent-wrappers",
   status: "audited",
   verdict: "high-exposure",
+  grade: "D",
+  hardenedGrade: "B",
   platforms: ["macOS", "Linux", "Windows"],
   verifiedDate: "2026-12-26",
   tagline: "Defaults loopback preview tunnel and agent browser access on, writes world-writable 0666 Clerk JWT tokens, caches 210 MB of cross-provider AI sessions, and enables relay telemetry unless opted out.",
@@ -3187,6 +3196,13 @@ function getRulesForApp(slug) {
 }
 
 // src/types.ts
+var PRIVACY_GRADE_LABELS = {
+  A: "Clean",
+  B: "Low exposure",
+  C: "Moderate",
+  D: "High exposure",
+  F: "Critical"
+};
 var APP_CATEGORY_LABELS = {
   "coding-agents": "Coding Agents",
   "agent-wrappers": "Agent Wrappers",
@@ -3318,16 +3334,18 @@ function formatChecklist(steps, color) {
   }
   return lines.join("\n");
 }
-function verdictBadge(verdict, c) {
-  switch (verdict) {
-    case "high-exposure":
-      return c.red("[HIGH EXPOSURE]");
-    case "moderate-exposure":
-      return c.yellow("[MODERATE]");
-    case "clean":
-      return c.green("[CLEAN]");
-    default:
-      return c.green("[AUDITED]");
+function gradeBadge(grade, c) {
+  if (!grade) return c.green("[AUDITED]");
+  const label = `[${grade} ${PRIVACY_GRADE_LABELS[grade].toUpperCase()}]`;
+  switch (grade) {
+    case "A":
+    case "B":
+      return c.green(label);
+    case "C":
+      return c.yellow(label);
+    case "D":
+    case "F":
+      return c.red(label);
   }
 }
 function formatAppList(apps, color) {
@@ -3339,8 +3357,9 @@ function formatAppList(apps, color) {
   lines.push(c.bold(`Audited (${audited.length}):`));
   for (const app of audited) {
     const cat = APP_CATEGORY_LABELS[app.category];
+    const cleanNote = app.hardenedGrade ? ` (after clean: ${app.hardenedGrade})` : "";
     lines.push(
-      `- ${verdictBadge(app.verdict, c)} ${c.bold(app.slug)} (${app.vendor} - ${app.name}) [${cat}]`
+      `- ${gradeBadge(app.grade, c)} ${c.bold(app.slug)} (${app.vendor} - ${app.name}) [${cat}]${cleanNote}`
     );
     lines.push(`  ${c.dim(app.tagline)}`);
   }
@@ -3414,7 +3433,7 @@ function evaluateRules(rules, snapshot, options = DEFAULT_CLEAN_OPTIONS, appFilt
 }
 
 // src/cli.ts
-var VERSION = "0.7.0";
+var VERSION = "0.8.0";
 var HELP_TEXT = `unsnitch ${VERSION} - Audit and clean AI desktop app bridges, config injections, and local memories (unsnitch.ai)
 
 Usage:

@@ -32,6 +32,8 @@ export const t3CodeProfile: AppProfile = {
   category: "agent-wrappers",
   status: "audited",
   verdict: "high-exposure",
+  grade: "D",
+  hardenedGrade: "B",
   platforms: ["macOS", "Linux", "Windows"],
   verifiedDate: "2026-12-26",
   tagline:
