@@ -34,6 +34,12 @@ test("app catalog exposes audited OpenAI rule and queued apps with unique slugs"
   assert.equal(t3?.verdict, "high-exposure");
   assert.ok((t3?.surfaces.length ?? 0) >= 4);
 
+  const opencode = getAppBySlug("opencode");
+  assert.equal(opencode?.status, "audited");
+  assert.equal(opencode?.category, "coding-agents");
+  assert.equal(opencode?.verdict, "clean");
+  assert.ok((opencode?.surfaces.length ?? 0) >= 3);
+
   const cursor = getAppBySlug("cursor");
   assert.equal(cursor?.status, "queued");
   assert.equal(cursor?.category, "ai-editors");
@@ -41,11 +47,12 @@ test("app catalog exposes audited OpenAI rule and queued apps with unique slugs"
 });
 
 test("getRulesForApp filters audited rules and reports queued or unknown slugs cleanly", () => {
-  assert.equal(getRulesForApp().rules.length, 4);
+  assert.equal(getRulesForApp().rules.length, 5);
   assert.equal(getRulesForApp("openai-chatgpt-codex").rules.length, 1);
   assert.equal(getRulesForApp("grok-bot").rules.length, 1);
   assert.equal(getRulesForApp("claude-code").rules.length, 1);
   assert.equal(getRulesForApp("t3-code").rules.length, 1);
+  assert.equal(getRulesForApp("opencode").rules.length, 1);
 
   const queued = getRulesForApp("cursor");
   assert.equal(queued.rules.length, 0);

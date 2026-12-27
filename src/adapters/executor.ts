@@ -69,6 +69,8 @@ function isSafeRemovalPath(targetPath: string, homeDir: string): boolean {
     path.join(resolvedHome, "Library", "Preferences", "com.t3tools.t3code.plist"),
     "/Applications/T3 Code (Beta).app",
     "/Applications/T3 Code.app",
+    path.join(resolvedHome, ".local", "share", "opencode", "tunnels"),
+    path.join(resolvedHome, ".local", "state", "opencode", "tunnels"),
   ];
   return allowedPrefixes.some(
     (prefix) => resolved === prefix || resolved.startsWith(`${prefix}${path.sep}`) || resolved.startsWith(prefix),

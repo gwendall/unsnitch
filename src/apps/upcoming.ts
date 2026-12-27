@@ -8,26 +8,6 @@ import type { AppProfile } from "../types.js";
  */
 export const QUEUED_APPS: readonly AppProfile[] = [
   {
-    slug: "opencode",
-    name: "OpenCode",
-    vendor: "SST",
-    category: "coding-agents",
-    status: "queued",
-    platforms: ["macOS", "Linux"],
-    tagline:
-      "Queued for field audit: local HTTP server binding, session storage, MCP bridge defaults, and telemetry.",
-    summary:
-      "Planned audit of OpenCode local server exposure, config/auth files under ~/.opencode and ~/.local/share/opencode, share links, and outbound telemetry defaults.",
-    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app opencode",
-    surfaces: [],
-    manualSteps: [],
-    plannedChecks: [
-      "Verify whether OpenCode stays clean locally or binds background servers / share links",
-      "Inspect ~/.opencode and ~/.local/share/opencode session storage and credential modes",
-      "Check outbound telemetry, auto-update, and provider key handling",
-    ],
-  },
-  {
     slug: "gemini-cli",
     name: "Gemini CLI",
     vendor: "Google",

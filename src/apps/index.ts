@@ -2,6 +2,7 @@ import type { AppProfile, CatalogData, UnsnitchRule } from "../types.js";
 import { claudeCodeRule } from "./claude-code/rule.js";
 import { grokBotRule } from "./grok-bot/rule.js";
 import { openaiChatGptCodexRule } from "./openai-chatgpt-codex/rule.js";
+import { opencodeRule } from "./opencode/rule.js";
 import { t3CodeRule } from "./t3-code/rule.js";
 import { QUEUED_APPS } from "./upcoming.js";
 
@@ -10,6 +11,7 @@ export const AUDITED_RULES: readonly UnsnitchRule[] = [
   grokBotRule,
   claudeCodeRule,
   t3CodeRule,
+  opencodeRule,
 ];
 
 export const ALL_APPS: readonly AppProfile[] = [

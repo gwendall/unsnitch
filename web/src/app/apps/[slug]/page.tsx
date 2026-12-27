@@ -83,11 +83,14 @@ export default async function AppDossierPage({ params }: PageProps) {
         <>
           <section className="border-b border-[#e5e5e5] py-12 sm:py-16">
             <h2 className="text-balance text-2xl font-semibold tracking-tight text-[#0a0a0a]">
-              Verified exposure surfaces ({app.surfaces.length})
+              {app.verdict === "clean"
+                ? `Verified security posture & opt-in checks (${app.surfaces.length})`
+                : `Verified exposure surfaces (${app.surfaces.length})`}
             </h2>
             <p className="mt-2 max-w-prose text-pretty text-base text-[#525252]">
-              Every process, config injection, and file path below was observed directly on a live
-              macOS host and is covered by automated regression tests.
+              {app.verdict === "clean"
+                ? "Audited directly on a live macOS host. Default installation ships clean with no telemetry SDKs or hidden bridges; unsnitch still checks the opt-in remote and sharing surfaces below."
+                : "Every process, config injection, and file path below was observed directly on a live macOS host and is covered by automated regression tests."}
             </p>
 
             <div className="mt-8 overflow-hidden rounded-lg border border-[#e5e5e5] bg-[#ffffff]">

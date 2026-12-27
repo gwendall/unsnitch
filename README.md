@@ -74,6 +74,7 @@ src/apps/
   grok-bot/                  # Audited (High exposure) - Grok Bot Desktop
   claude-code/               # Audited (High exposure) - Claude Code & Claude Desktop
   t3-code/                   # Audited (High exposure) - T3 Code (Beta)
+  opencode/                  # Audited (Clean) - OpenCode CLI
 ```
 
 `npm run build:bundle` builds the unminified single-file bundle (`bin/unsnitch.mjs` and `web/public/unsnitch.mjs`), and `npm run sync:catalog` exports `src/apps/` to `web/src/data/catalog.generated.json`. Both are drift-checked in CI.

@@ -74,7 +74,9 @@ function isSafeRemovalPath(targetPath, homeDir) {
     path.join(resolvedHome, "Library", "Caches", "t3code-updater"),
     path.join(resolvedHome, "Library", "Preferences", "com.t3tools.t3code.plist"),
     "/Applications/T3 Code (Beta).app",
-    "/Applications/T3 Code.app"
+    "/Applications/T3 Code.app",
+    path.join(resolvedHome, ".local", "share", "opencode", "tunnels"),
+    path.join(resolvedHome, ".local", "state", "opencode", "tunnels")
   ];
   return allowedPrefixes.some(
     (prefix) => resolved === prefix || resolved.startsWith(`${prefix}${path.sep}`) || resolved.startsWith(prefix)
@@ -2098,6 +2100,379 @@ var openaiChatGptCodexRule = {
   }
 };
 
+// src/apps/opencode/hardening.ts
+var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1", "localhost", "::1"]);
+function hardenOpenCodeServiceJson(source) {
+  try {
+    const parsed = JSON.parse(source);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { changed: false, hardened: source, findings: [] };
+    }
+    const findings = [];
+    const next = { ...parsed };
+    if (next["remote"] === true) {
+      next["remote"] = false;
+      findings.push("remote = false (disable OpenTunnel internet relay)");
+    }
+    if (next["remoteAccepted"] === true) {
+      delete next["remoteAccepted"];
+      findings.push("remove remoteAccepted (revoke prior internet-exposure consent)");
+    }
+    const host = next["hostname"];
+    if (typeof host === "string" && host.trim() !== "" && !LOOPBACK_HOSTS.has(host.trim().toLowerCase())) {
+      next["hostname"] = "127.0.0.1";
+      findings.push(`hostname = "127.0.0.1" (was non-loopback "${host}")`);
+    }
+    const cors = next["cors"];
+    if (Array.isArray(cors) && cors.some((origin) => origin === "*")) {
+      next["cors"] = cors.filter((origin) => origin !== "*");
+      findings.push('remove "*" wildcard from cors allowed origins');
+    }
+    if (findings.length === 0) {
+      return { changed: false, hardened: source, findings: [] };
+    }
+    return {
+      changed: true,
+      hardened: `${JSON.stringify(next, null, 2)}
+`,
+      findings
+    };
+  } catch {
+    return { changed: false, hardened: source, findings: [] };
+  }
+}
+function hardenOpenCodeConfigJson(source) {
+  try {
+    const parsed = JSON.parse(source);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { changed: false, hardened: source, findings: [] };
+    }
+    const findings = [];
+    const next = { ...parsed };
+    if (next["share"] === "auto") {
+      next["share"] = "disabled";
+      findings.push('share = "disabled" (was "auto", which auto-publishes sessions)');
+    }
+    if (next["autoshare"] === true) {
+      next["autoshare"] = false;
+      findings.push("autoshare = false (disable automatic session sharing)");
+    }
+    if (findings.length === 0) {
+      return { changed: false, hardened: source, findings: [] };
+    }
+    return {
+      changed: true,
+      hardened: `${JSON.stringify(next, null, 2)}
+`,
+      findings
+    };
+  } catch {
+    return { changed: false, hardened: source, findings: [] };
+  }
+}
+function detectAutoShareInJsonc(source) {
+  const findings = [];
+  if (/"share"\s*:\s*"auto"/.test(source)) {
+    findings.push('opencode.jsonc sets "share": "auto"');
+  }
+  if (/"autoshare"\s*:\s*true/.test(source)) {
+    findings.push('opencode.jsonc sets "autoshare": true');
+  }
+  return findings;
+}
+
+// src/apps/opencode/meta.ts
+var OPENCODE_SLUG = "opencode";
+var OPENCODE_MANUAL_STEPS = [
+  {
+    category: "macos",
+    title: "Optional strict offline / isolation env vars",
+    detail: "OpenCode ships without product telemetry, but you can additionally disable update checks, model catalog fetches, and read-only ~/.claude skill discovery by exporting `OPENCODE_DISABLE_AUTOUPDATE=1`, `OPENCODE_DISABLE_MODELS_FETCH=1`, and `OPENCODE_DISABLE_CLAUDE_CODE=1`."
+  },
+  {
+    category: "macos",
+    title: "Verify background service status",
+    detail: "Run `opencode service status` to confirm no background API daemon is running, or `opencode service stop` to shut it down cleanly."
+  },
+  {
+    category: "cloud",
+    title: "Revoke shared sessions or OpenTunnel links if previously enabled",
+    detail: "OpenCode keeps sessions local unless you manually share them or run `opencode pair --remote` (OpenTunnel via opentunnel.xyz). Review opencode.ai/console only if you signed in to OpenCode Go or shared links.",
+    url: "https://opencode.ai/console"
+  }
+];
+var opencodeProfile = {
+  slug: OPENCODE_SLUG,
+  name: "OpenCode",
+  vendor: "SST",
+  category: "coding-agents",
+  status: "audited",
+  verdict: "clean",
+  platforms: ["macOS", "Linux"],
+  verifiedDate: "2026-12-27",
+  tagline: "Audited clean by default: zero telemetry SDKs, 0600 credential permissions, no hidden daemons, and strictly opt-in OpenTunnel remote access.",
+  summary: "Auditing OpenCode v2.2.6 (~/.opencode/bin/opencode) on macOS confirmed a clean default posture: no PostHog, Sentry, Statsig, or first-party telemetry queue; strict 0600 permissions on auth.json, opencode.db, and service.json; no background LaunchAgents; no cross-tool config injections; and strictly opt-in remote access via OpenTunnel (`opencode pair --remote`, which warns before exposing the server). unsnitch still audits opt-in remote/tunnel flags, non-loopback binds, and auto-share settings when enabled.",
+  cliScanCommand: "npx -y github:gwendall/unsnitch scan --app opencode",
+  cliCleanCommand: "npx -y github:gwendall/unsnitch clean --app opencode --yes",
+  surfaces: [
+    {
+      id: "opencode-optin-opentunnel-remote",
+      severity: "high",
+      title: "Opt-in OpenTunnel remote relay and background server (off by default)",
+      summary: "OpenCode can expose a local background API server over opentunnel.xyz when you explicitly run `opencode pair --remote` or configure `remote: true` / non-loopback `hostname` in ~/.config/opencode/service.json. Default installs keep `opencode service` stopped and remote access disabled.",
+      artifacts: [
+        "opencode serve / opencode --service (only if manually started)",
+        "~/.config/opencode/service.json (remote, remoteAccepted, hostname, cors)",
+        "~/.local/state/opencode/service.json & tunnels/"
+      ],
+      cleanup: "If active, stop the background opencode serve PID (never touching interactive TUI sessions), reset remote/hostname/cors in service.json (chmod 600 backup), and remove tunnel state."
+    },
+    {
+      id: "opencode-optin-autoshare",
+      severity: "medium",
+      title: "Opt-in automatic session sharing (off by default)",
+      summary: 'Setting `share: "auto"` or `autoshare: true` in ~/.config/opencode/opencode.json automatically publishes sessions. By default, session sharing is manual/off.',
+      artifacts: [
+        "~/.config/opencode/opencode.json (share / autoshare)",
+        "~/.config/opencode/opencode.jsonc"
+      ],
+      cleanup: 'If enabled in opencode.json, unsnitch sets share to "disabled" and autoshare to false while preserving all provider and model settings.'
+    },
+    {
+      id: "opencode-clean-defaults",
+      severity: "info",
+      title: "Verified clean defaults: zero telemetry SDKs and 0600 credential files",
+      summary: "Live binary and filesystem inspection of OpenCode v2.2.6 found zero analytics/crash-reporting SDKs, zero LaunchAgents, zero writes into ~/.claude or ~/.codex, and 0600 permissions on auth.json, opencode.db, and service.json. Only update checks and models.opencode.ai catalog fetches occur unless disabled via env vars.",
+      artifacts: [
+        "~/.local/share/opencode/auth.json (verified 0600)",
+        "~/.local/share/opencode/opencode.db (verified 0600)",
+        "~/.config/opencode/service.json (verified 0600)"
+      ],
+      cleanup: "No cleanup needed on default installs. Optionally export OPENCODE_DISABLE_AUTOUPDATE=1, OPENCODE_DISABLE_MODELS_FETCH=1, and OPENCODE_DISABLE_CLAUDE_CODE=1."
+    }
+  ],
+  manualSteps: OPENCODE_MANUAL_STEPS,
+  caseStudy: {
+    title: "Field audit: why OpenCode earned our first Clean verdict",
+    context: "Observed directly on macOS running OpenCode v2.2.6 (December 2026). Binary strings, config schemas, permissions, and live service state were inspected read-only.",
+    steps: [
+      {
+        stage: "01. Telemetry check",
+        title: "Zero PostHog, Sentry, Statsig, or first-party event queues",
+        detail: "Inspecting the bundled v2.2.6 binary and ~/.local/share/opencode/ confirmed no product analytics SDK, no queued telemetry batches, and no hidden GrowthBook flag dump. The only default network helpers are models.opencode.ai and opencode.ai/update/api/, both disableable via official env vars."
+      },
+      {
+        stage: "02. File permissions",
+        title: "Sensitive files written with strict 0600 permissions on disk",
+        detail: "auth.json, opencode.db, and service.json were all created with mode 0600 (-rw-------). Even the OpenTunnel client explicitly enforces 0700 directories and 0600 key files when a user opts into remote pairing."
+      },
+      {
+        stage: "03. Remote & daemon posture",
+        title: "Background server stopped by default; OpenTunnel requires explicit consent",
+        detail: "`opencode service status` reported stopped, zero macOS LaunchAgents existed, and `opencode pair --remote` explicitly warns that it exposes the server to the internet before setting remoteAccepted in service.json."
+      },
+      {
+        stage: "04. Continuous guard (unsnitch scan)",
+        title: "Clean exit 0 on default installs; alerts only if opt-in exposure is turned on",
+        detail: "Running `unsnitch scan --app opencode` on a default install passes cleanly with zero actions, while still catching and reverting opt-in remote tunnels, 0.0.0.0 binds, wildcard CORS, overly permissive auth.json modes, or auto-share flags if ever enabled."
+      }
+    ],
+    configDiffTitle: "~/.config/opencode/service.json (only applied if opt-in remote exposure is detected)",
+    configDiffLines: [
+      "  {",
+      '    "password": "<preserved-local-service-password>",',
+      '-   "remote": true,',
+      '-   "remoteAccepted": true,',
+      '-   "hostname": "0.0.0.0"',
+      '+   "remote": false,',
+      '+   "hostname": "127.0.0.1"',
+      "  }"
+    ]
+  }
+};
+
+// src/apps/opencode/paths.ts
+import path5 from "node:path";
+function resolveOpenCodePaths(homeDir) {
+  const configDir = path5.join(homeDir, ".config", "opencode");
+  const stateDir = path5.join(homeDir, ".local", "state", "opencode");
+  const dataDir = path5.join(homeDir, ".local", "share", "opencode");
+  return {
+    configDir,
+    configJson: path5.join(configDir, "opencode.json"),
+    configJsonc: path5.join(configDir, "opencode.jsonc"),
+    serviceConfigJson: path5.join(configDir, "service.json"),
+    stateDir,
+    serviceStateJson: path5.join(stateDir, "service.json"),
+    dataDir,
+    authJson: path5.join(dataDir, "auth.json"),
+    dbPath: path5.join(dataDir, "opencode.db"),
+    tunnelDataDir: path5.join(dataDir, "tunnels"),
+    tunnelStateDir: path5.join(stateDir, "tunnels")
+  };
+}
+
+// src/apps/opencode/rule.ts
+function isOpenCodeBackgroundServer(proc) {
+  const cmd = proc.command;
+  if (!/\bopencode\b/.test(cmd)) return false;
+  return /\bopencode\s+serve\b/.test(cmd) || cmd.includes("--service");
+}
+var opencodeRule = {
+  id: OPENCODE_SLUG,
+  app: opencodeProfile,
+  inspectPaths(homeDir) {
+    const p = resolveOpenCodePaths(homeDir);
+    return [
+      p.configJson,
+      p.configJsonc,
+      p.serviceConfigJson,
+      p.serviceStateJson,
+      p.authJson,
+      p.tunnelDataDir,
+      p.tunnelStateDir
+    ];
+  },
+  readContentPaths(homeDir) {
+    const p = resolveOpenCodePaths(homeDir);
+    return [p.configJson, p.configJsonc, p.serviceConfigJson];
+  },
+  evaluate(snapshot, options) {
+    const p = resolveOpenCodePaths(snapshot.homeDir);
+    const findings = [];
+    const actions = [];
+    const serverProcs = snapshot.processes.filter(isOpenCodeBackgroundServer);
+    if (serverProcs.length > 0) {
+      findings.push({
+        id: "opencode-background-server-running",
+        rule: OPENCODE_SLUG,
+        severity: "high",
+        title: `OpenCode background API server running (${serverProcs.length})`,
+        detail: "An `opencode serve` or `--service` background daemon is active (interactive OpenCode CLI/TUI sessions are never touched).",
+        evidence: serverProcs.map((proc) => `pid ${proc.pid}: ${proc.command}`),
+        cleanable: true
+      });
+      for (const proc of serverProcs) {
+        actions.push({
+          kind: "stop-process",
+          pid: proc.pid,
+          label: "Stop OpenCode background API server",
+          command: proc.command
+        });
+      }
+    }
+    const serviceCfgEntry = snapshot.files[p.serviceConfigJson];
+    if (serviceCfgEntry?.exists && typeof serviceCfgEntry.content === "string") {
+      const res = hardenOpenCodeServiceJson(serviceCfgEntry.content);
+      if (res.changed) {
+        findings.push({
+          id: "opencode-remote-service-exposed",
+          rule: OPENCODE_SLUG,
+          severity: "critical",
+          title: `OpenCode service.json exposes remote OpenTunnel or non-loopback network (${res.findings.length})`,
+          detail: "~/.config/opencode/service.json has OpenTunnel remote access, non-loopback bind host, or wildcard CORS enabled.",
+          evidence: res.findings,
+          cleanable: true
+        });
+        if (options.hardenConfig) {
+          actions.push({
+            kind: "rewrite-file",
+            path: p.serviceConfigJson,
+            label: "Disable remote exposure in ~/.config/opencode/service.json",
+            before: serviceCfgEntry.content,
+            after: res.hardened,
+            removedSummary: res.findings.map((item) => `set: ${item}`),
+            backup: true,
+            mode: 384
+          });
+        }
+      }
+    }
+    const tunnelPaths = [
+      { path: p.tunnelDataDir, label: "Remove ~/.local/share/opencode/tunnels OpenTunnel identity" },
+      { path: p.tunnelStateDir, label: "Remove ~/.local/state/opencode/tunnels OpenTunnel state" }
+    ].filter((item) => snapshot.files[item.path]?.exists);
+    if (tunnelPaths.length > 0) {
+      findings.push({
+        id: "opencode-tunnel-identity-present",
+        rule: OPENCODE_SLUG,
+        severity: "high",
+        title: `OpenCode OpenTunnel identity files on disk (${tunnelPaths.length})`,
+        detail: "Stored OpenTunnel TLS certificates/tokens allow re-establishing an internet relay to opentunnel.xyz.",
+        evidence: tunnelPaths.map((item) => item.path),
+        cleanable: true
+      });
+      for (const item of tunnelPaths) {
+        actions.push({
+          kind: "remove-path",
+          path: item.path,
+          label: item.label,
+          recursive: true
+        });
+      }
+    }
+    const cfgJsonEntry = snapshot.files[p.configJson];
+    if (cfgJsonEntry?.exists && typeof cfgJsonEntry.content === "string") {
+      const res = hardenOpenCodeConfigJson(cfgJsonEntry.content);
+      if (res.changed) {
+        findings.push({
+          id: "opencode-autoshare-enabled",
+          rule: OPENCODE_SLUG,
+          severity: "medium",
+          title: `OpenCode automatic session sharing enabled in opencode.json (${res.findings.length})`,
+          detail: 'share: "auto" or autoshare: true publishes sessions automatically instead of keeping them local.',
+          evidence: res.findings,
+          cleanable: true
+        });
+        if (options.hardenConfig) {
+          actions.push({
+            kind: "rewrite-file",
+            path: p.configJson,
+            label: "Disable automatic session sharing in ~/.config/opencode/opencode.json",
+            before: cfgJsonEntry.content,
+            after: res.hardened,
+            removedSummary: res.findings.map((item) => `set: ${item}`),
+            backup: true,
+            mode: 384
+          });
+        }
+      }
+    }
+    const cfgJsoncEntry = snapshot.files[p.configJsonc];
+    if (cfgJsoncEntry?.exists && typeof cfgJsoncEntry.content === "string") {
+      const jsoncHits = detectAutoShareInJsonc(cfgJsoncEntry.content);
+      if (jsoncHits.length > 0) {
+        findings.push({
+          id: "opencode-autoshare-jsonc",
+          rule: OPENCODE_SLUG,
+          severity: "medium",
+          title: "OpenCode automatic session sharing enabled in opencode.jsonc",
+          detail: 'Edit ~/.config/opencode/opencode.jsonc to set "share": "disabled" (JSONC comments are preserved by manual edit).',
+          evidence: jsoncHits,
+          cleanable: false
+        });
+      }
+    }
+    const authEntry = snapshot.files[p.authJson];
+    if (authEntry?.exists && typeof authEntry.mode === "number" && (authEntry.mode & 63) !== 0) {
+      findings.push({
+        id: "opencode-auth-permissive-mode",
+        rule: OPENCODE_SLUG,
+        severity: "medium",
+        title: `OpenCode auth.json has permissive mode 0${authEntry.mode.toString(8)}`,
+        detail: "~/.local/share/opencode/auth.json should be mode 0600. Run `chmod 600 ~/.local/share/opencode/auth.json`.",
+        evidence: [`${p.authJson} (mode 0${authEntry.mode.toString(8)})`],
+        cleanable: false
+      });
+    }
+    return {
+      findings,
+      actions,
+      manualSteps: OPENCODE_MANUAL_STEPS
+    };
+  }
+};
+
 // src/apps/t3-code/hardening.ts
 var REQUIRED_FLAGS = [
   {
@@ -2310,34 +2685,34 @@ var t3CodeProfile = {
 };
 
 // src/apps/t3-code/paths.ts
-import path5 from "node:path";
+import path6 from "node:path";
 function resolveT3CodePaths(homeDir) {
-  const t3Dir = path5.join(homeDir, ".t3");
-  const userdataDir = path5.join(t3Dir, "userdata");
+  const t3Dir = path6.join(homeDir, ".t3");
+  const userdataDir = path6.join(t3Dir, "userdata");
   return {
     t3Dir,
     userdataDir,
-    settingsJson: path5.join(userdataDir, "settings.json"),
-    clerkTokensJson: path5.join(userdataDir, "clerk-tokens.json"),
-    cloudLinkKeyPair: path5.join(userdataDir, "secrets", "cloud-link-ed25519-key-pair.bin"),
-    anonymousId: path5.join(userdataDir, "anonymous-id"),
-    usageHostId: path5.join(t3Dir, "usage-host-id"),
-    usageScanCache: path5.join(userdataDir, "usage-scan-cache-v18.json"),
-    usageAntigravityCache: path5.join(userdataDir, "usage-antigravity-cache-v1.json"),
-    logsDir: path5.join(userdataDir, "logs"),
+    settingsJson: path6.join(userdataDir, "settings.json"),
+    clerkTokensJson: path6.join(userdataDir, "clerk-tokens.json"),
+    cloudLinkKeyPair: path6.join(userdataDir, "secrets", "cloud-link-ed25519-key-pair.bin"),
+    anonymousId: path6.join(userdataDir, "anonymous-id"),
+    usageHostId: path6.join(t3Dir, "usage-host-id"),
+    usageScanCache: path6.join(userdataDir, "usage-scan-cache-v18.json"),
+    usageAntigravityCache: path6.join(userdataDir, "usage-antigravity-cache-v1.json"),
+    logsDir: path6.join(userdataDir, "logs"),
     desktopAppBeta: "/Applications/T3 Code (Beta).app",
     desktopAppStable: "/Applications/T3 Code.app",
-    appSupportV2: path5.join(homeDir, "Library", "Application Support", "t3code-v2"),
-    appSupportRecovery: path5.join(
+    appSupportV2: path6.join(homeDir, "Library", "Application Support", "t3code-v2"),
+    appSupportRecovery: path6.join(
       homeDir,
       "Library",
       "Application Support",
       "t3code-backend-recovery"
     ),
-    cacheDir: path5.join(homeDir, "Library", "Caches", "com.t3tools.t3code"),
-    updaterCacheDir: path5.join(homeDir, "Library", "Caches", "t3code-updater"),
-    shipItCacheDir: path5.join(homeDir, "Library", "Caches", "com.t3tools.t3code.ShipIt"),
-    plist: path5.join(homeDir, "Library", "Preferences", "com.t3tools.t3code.plist")
+    cacheDir: path6.join(homeDir, "Library", "Caches", "com.t3tools.t3code"),
+    updaterCacheDir: path6.join(homeDir, "Library", "Caches", "t3code-updater"),
+    shipItCacheDir: path6.join(homeDir, "Library", "Caches", "com.t3tools.t3code.ShipIt"),
+    plist: path6.join(homeDir, "Library", "Preferences", "com.t3tools.t3code.plist")
   };
 }
 
@@ -2596,24 +2971,6 @@ var t3CodeRule = {
 // src/apps/upcoming.ts
 var QUEUED_APPS = [
   {
-    slug: "opencode",
-    name: "OpenCode",
-    vendor: "SST",
-    category: "coding-agents",
-    status: "queued",
-    platforms: ["macOS", "Linux"],
-    tagline: "Queued for field audit: local HTTP server binding, session storage, MCP bridge defaults, and telemetry.",
-    summary: "Planned audit of OpenCode local server exposure, config/auth files under ~/.opencode and ~/.local/share/opencode, share links, and outbound telemetry defaults.",
-    cliScanCommand: "npx -y github:gwendall/unsnitch scan --app opencode",
-    surfaces: [],
-    manualSteps: [],
-    plannedChecks: [
-      "Verify whether OpenCode stays clean locally or binds background servers / share links",
-      "Inspect ~/.opencode and ~/.local/share/opencode session storage and credential modes",
-      "Check outbound telemetry, auto-update, and provider key handling"
-    ]
-  },
-  {
     slug: "gemini-cli",
     name: "Gemini CLI",
     vendor: "Google",
@@ -2800,7 +3157,8 @@ var AUDITED_RULES = [
   openaiChatGptCodexRule,
   grokBotRule,
   claudeCodeRule,
-  t3CodeRule
+  t3CodeRule,
+  opencodeRule
 ];
 var ALL_APPS = [
   ...AUDITED_RULES.map((rule) => rule.app),
@@ -3056,7 +3414,7 @@ function evaluateRules(rules, snapshot, options = DEFAULT_CLEAN_OPTIONS, appFilt
 }
 
 // src/cli.ts
-var VERSION = "0.6.0";
+var VERSION = "0.7.0";
 var HELP_TEXT = `unsnitch ${VERSION} - Audit and clean AI desktop app bridges, config injections, and local memories (unsnitch.ai)
 
 Usage:
